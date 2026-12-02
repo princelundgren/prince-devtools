@@ -100,6 +100,10 @@ single app must not become overwhelming (owner).
   2026-11-27): GitHub's Free plan runs 5 macOS jobs at a time for an account, and jobs waited up to
   42 minutes for one. A fork's pull request runs on GitHub's `xcode-27`, since the pool refuses
   its job. The release's other jobs and CodeQL stay on GitHub-hosted runners.
+- The Gemini review workflow (`gemini-code-review.yml`) is the caller from
+  prince-gemini-pr-review-workflow's README. It runs only when the maintainer adds the
+  `gemini-review` label, never gates a merge, and calls the shared workflow at its moving `v1` tag
+  like the Claude review's `v2`.
 - **No entitlements.** The app opens other apps and connects to the container runtimes' Unix
   sockets, neither of which needs one outside the App Sandbox, so the release keeps
   prince-clockin's signature and hardened-runtime checks and drops its Apple Events check.

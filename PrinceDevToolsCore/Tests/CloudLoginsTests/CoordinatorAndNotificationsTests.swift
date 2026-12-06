@@ -589,4 +589,204 @@ struct CoordinatorAndNotificationsTests {
         #expect(liveCheckText(LiveCheckRecord(at: earlier, result: .couldntCheck), now: now, locale: locale, calendar: cal)
             .hasSuffix(" · couldn't check"))
     }
+
+    @MainActor
+    @Test func setCommandShortCircuitsWhenNormalizedCommandUnchanged() async throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("pdt-coord-setcmd-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        let store = CloudLoginsStore(directory: dir.appendingPathComponent("store", isDirectory: true))
+        let approvals = MemoryApprovals()
+        let runner = ControllableRunner { _, _, _ in .exited(code: 0, output: "") }
+        let pathResolver = CountingPathResolver(path: ResolvedPath(directories: [], fromShell: false))
+        let queue = LoginQueue(
+            runner: runner, pathResolver: pathResolver, terminal: MockTerminal(), approvals: approvals,
+            clock: { now })
+        let coordinator = Coordinator(
+            store: store,
+            queue: queue,
+            checker: DatabricksChecker(runner: runner, pathResolver: pathResolver, clock: { now }),
+            gcloudChecker: GcloudChecker(runner: runner, pathResolver: pathResolver, clock: { now }),
+            azureChecker: AzureChecker(
+                runner: runner, pathResolver: pathResolver, profile: EmptyAzureReader(), clock: { now }),
+            aws: EmptyAWSReader(),
+            gcloud: EmptyGcloudReader(),
+            azure: EmptyAzureReader(),
+            notifier: SpyNotifier(),
+            approvals: approvals,
+            configPaths: ConfigPaths(
+                awsConfig: dir.appendingPathComponent("aws"),
+                databricksConfig: dir.appendingPathComponent("dbx"),
+                gcloudConfig: dir.appendingPathComponent("gcloud"),
+                azureConfig: dir.appendingPathComponent("azure")),
+            clock: { now })
+
+        await coordinator.start()
+        // A custom command containing a tab (Cc) stays unapproved on add, then gets explicitly approved.
+        let login = Login(displayName: "Tool", kind: .custom(command: "echo\thi"), sessionLength: 3600)
+        coordinator.addLogin(login)
+        #expect(coordinator.needsApproval(id: login.id))
+        coordinator.approveCommand(id: login.id)
+        #expect(!coordinator.needsApproval(id: login.id))
+
+        // Re-setting the exact same command must short-circuit and preserve explicit approval.
+        coordinator.setCommand(id: login.id, to: "echo\thi")
+        #expect(!coordinator.needsApproval(id: login.id))
+
+        // Same for nil vs empty string normalization.
+        let noCmd = Login(displayName: "Manual", kind: .custom(command: nil), sessionLength: 3600)
+        coordinator.addLogin(noCmd)
+        coordinator.setCommand(id: noCmd.id, to: "")
+        let storedNoCmd = coordinator.model.state.logins.first { $0.id == noCmd.id }
+        #expect(storedNoCmd?.kind == .custom(command: nil))
+    }
+
+    @MainActor
+    @Test func removeLoginCancelsInFlightLiveCheck() async throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("pdt-coord-removelogin-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let binDir = dir.appendingPathComponent("bin", isDirectory: true)
+        try FileManager.default.createDirectory(at: binDir, withIntermediateDirectories: true)
+        let gcloudBin = binDir.appendingPathComponent("gcloud")
+        try "#!/bin/sh\n".write(to: gcloudBin, atomically: true, encoding: .utf8)
+        _ = chmod(gcloudBin.path, 0o755)
+
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        let login = Login(
+            displayName: "GCP",
+            kind: .gcloudAccount(account: "dev@example.com"),
+            sessionLength: 3600,
+            loginTime: now.addingTimeInterval(-100))
+        let store = CloudLoginsStore(directory: dir.appendingPathComponent("store", isDirectory: true))
+        try store.save(CloudLoginsState(logins: [login]))
+
+        let checkStarted = AsyncStream.makeStream(of: Void.self)
+        let wasCancelled = AsyncStream.makeStream(of: Bool.self)
+        let pathResolver = CountingPathResolver(path: ResolvedPath(directories: [binDir], fromShell: true))
+        let runner = ControllableRunner { _, _, _ in
+            checkStarted.continuation.yield(())
+            do {
+                try await Task.sleep(for: .seconds(10))
+                wasCancelled.continuation.yield(false)
+                return .exited(code: 0, output: "")
+            } catch {
+                wasCancelled.continuation.yield(true)
+                return .cancelled
+            }
+        }
+
+        let approvals = MemoryApprovals()
+        let queue = LoginQueue(
+            runner: runner, pathResolver: pathResolver, terminal: MockTerminal(), approvals: approvals,
+            clock: { now })
+        let coordinator = Coordinator(
+            store: store,
+            queue: queue,
+            checker: DatabricksChecker(runner: runner, pathResolver: pathResolver, clock: { now }),
+            gcloudChecker: GcloudChecker(runner: runner, pathResolver: pathResolver, clock: { now }),
+            azureChecker: AzureChecker(
+                runner: runner, pathResolver: pathResolver, profile: EmptyAzureReader(), clock: { now }),
+            aws: EmptyAWSReader(),
+            gcloud: EmptyGcloudReader(),
+            azure: EmptyAzureReader(),
+            notifier: SpyNotifier(),
+            approvals: approvals,
+            configPaths: ConfigPaths(
+                awsConfig: dir.appendingPathComponent("aws"),
+                databricksConfig: dir.appendingPathComponent("dbx"),
+                gcloudConfig: dir.appendingPathComponent("gcloud"),
+                azureConfig: dir.appendingPathComponent("azure")),
+            clock: { now })
+
+        await coordinator.start()
+        let checkTask = Task { await coordinator.checkNow() }
+
+        var startIter = checkStarted.stream.makeAsyncIterator()
+        _ = await startIter.next()
+
+        coordinator.removeLogin(id: login.id)
+
+        var cancelIter = wasCancelled.stream.makeAsyncIterator()
+        let cancelled = await cancelIter.next()
+        #expect(cancelled == true)
+        await checkTask.value
+        #expect(coordinator.model.state.logins.isEmpty)
+    }
+
+    @MainActor
+    @Test func coordinatorPresentationHelpersReflectStateAndApprovalPause() async throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("pdt-coord-pres-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let locale = Locale(identifier: "en_US")
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(secondsFromGMT: 0)!
+        let now = cal.date(from: DateComponents(year: 2026, month: 12, day: 6, hour: 12, minute: 0))!
+
+        let expired = Login(
+            displayName: "prod",
+            kind: .awsSSOSession(name: "prod"),
+            sessionLength: 3600,
+            loginTime: now.addingTimeInterval(-7200))
+        let unapproved = Login(
+            displayName: "custom-cmd",
+            kind: .custom(command: "echo hi\u{200B}"),
+            sessionLength: 3600,
+            loginTime: now.addingTimeInterval(-7200))
+        let store = CloudLoginsStore(directory: dir.appendingPathComponent("store", isDirectory: true))
+        try store.save(CloudLoginsState(logins: [expired, unapproved]))
+
+        let approvals = MemoryApprovals()
+        let runner = ControllableRunner { _, _, _ in .exited(code: 0, output: "") }
+        let pathResolver = CountingPathResolver(path: ResolvedPath(directories: [], fromShell: false))
+        let queue = LoginQueue(
+            runner: runner, pathResolver: pathResolver, terminal: MockTerminal(), approvals: approvals,
+            clock: { now })
+        let coordinator = Coordinator(
+            store: store,
+            queue: queue,
+            checker: DatabricksChecker(runner: runner, pathResolver: pathResolver, clock: { now }),
+            gcloudChecker: GcloudChecker(runner: runner, pathResolver: pathResolver, clock: { now }),
+            azureChecker: AzureChecker(
+                runner: runner, pathResolver: pathResolver, profile: EmptyAzureReader(), clock: { now }),
+            aws: EmptyAWSReader(),
+            gcloud: EmptyGcloudReader(),
+            azure: EmptyAzureReader(),
+            notifier: SpyNotifier(),
+            approvals: approvals,
+            configPaths: ConfigPaths(
+                awsConfig: dir.appendingPathComponent("aws"),
+                databricksConfig: dir.appendingPathComponent("dbx"),
+                gcloudConfig: dir.appendingPathComponent("gcloud"),
+                azureConfig: dir.appendingPathComponent("azure")),
+            clock: { now })
+
+        await coordinator.start()
+        #expect(coordinator.actionableDueLoginIDs == [expired.id, unapproved.id])
+        #expect(coordinator.loginsCard(locale: locale).tone == .red)
+        #expect(coordinator.panelMessages(locale: locale).first?.actionTitle == "Log In to 2 Due")
+
+        try coordinator.setSessionLength(id: expired.id, fieldText: "2", locale: locale)
+        #expect(coordinator.model.state.logins[0].sessionLength == 7200)
+
+        // Enqueueing the unapproved custom login pauses on it; its tile shows Not yet approved and keeps Set Timer enabled.
+        coordinator.logIn([unapproved.id])
+        for _ in 0..<50 where coordinator.awaitingApprovalID != unapproved.id {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(coordinator.awaitingApprovalID == unapproved.id)
+        let tile = coordinator.tile(for: unapproved.id, locale: locale, calendar: cal)
+        #expect(tile?.canSetTimer == true)
+        #expect(tile?.detail == .notYetApproved(command: "echo hi\\u{200B}"))
+        #expect(coordinator.batchCard != nil)
+        coordinator.dismissPendingApproval(id: unapproved.id)
+    }
 }

@@ -24,9 +24,10 @@ targets:
       base:
         INFOPLIST_FILE: PrinceDevTools/Info.plist
         PRODUCT_BUNDLE_IDENTIFIER: com.princelundgren.princedevtools
+        CODE_SIGN_ENTITLEMENTS: PrinceDevTools/PrinceDevTools.entitlements
     dependencies:
       - package: PrinceDevToolsCore
-        products: [SystemHealth, PanelKit, LocalServers, Containers]
+        products: [SystemHealth, PanelKit, LocalServers, Containers, CloudLogins]
       - package: Sparkle
 packages:
   PrinceDevToolsCore:

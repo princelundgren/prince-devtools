@@ -1,6 +1,6 @@
 ---
 status: building
-verified: 2026-11-27
+verified: 2026-12-06
 governs:
   - PrinceDevTools/**
   - PrinceDevToolsCore/**
@@ -39,7 +39,9 @@ single app must not become overwhelming (owner).
 ## Non-goals
 
 - History, graphs or trends.
-- Notifications: the icon and the panel are the signal.
+- Notifications for System Health, LocalServers and Containers: the icon and the panel are the
+  signal. Cloud Logins is the exception (owner, 2026-12-06): see
+  `2026-12-06-cloud-logins-design.md`.
 - Stopping or killing processes from the panel (owner): Activity Monitor does that. The server
   list is the one exception (owner, 2026-11-27), since Activity Monitor can't be opened with a
   process selected: see `2026-11-26-localhost-servers-design.md`.
@@ -47,7 +49,10 @@ single app must not become overwhelming (owner).
 - Typed or pasted tools (JSON, Base64, JWT): they belong in a web tool, not a menu bar panel
   (owner).
 - The later tools; the shell only has to make adding one a new card, message source, Settings pane
-  and module, and for a tool with a list, the panel's second view.
+  and module, and for a tool with a list, the panel's second view. Cloud Logins is the one wider
+  exception (three Settings panes, right-click menu, quit cleanup wait, Sparkle deferral,
+  notification-click navigation, `PanelHostingController` Escape handling, clock/time-zone
+  observers, and yellow attention tinting; see `2026-12-06-cloud-logins-design.md`).
 - Watching other users' processes: the process meter counts the current user's, which is the
   limit their agents hit.
 
@@ -93,7 +98,9 @@ single app must not become overwhelming (owner).
   localhost servers tool's list from libproc, its wording and its scans, no AppKit; its own
   design is `2026-11-26-localhost-servers-design.md`), `Containers` (the containers tool's reads
   of the Docker Engine API over each runtime's Unix socket, its wording and its scans, no AppKit;
-  its own design is `2026-11-27-containers-design.md`). Tests per target.
+  its own design is `2026-11-27-containers-design.md`), `CloudLogins` (cloud CLI login expiry,
+  discovery, watchers, live checks and sequential login queue, no AppKit; its own design is
+  `2026-12-06-cloud-logins-design.md`). Tests per target.
 - CI, CodeQL, the Claude review workflow, Dependabot and `release.yml` adapted from
   prince-clockin. CI and the release's test job run on the maintainer's self-hosted pool
   `prince-devtools-macos`, a fresh macOS VM per job, as prince-clockin's do (owner,
@@ -104,9 +111,12 @@ single app must not become overwhelming (owner).
   prince-gemini-pr-review-workflow's README. It runs only when the maintainer adds the
   `gemini-review` label, never gates a merge, and calls the shared workflow at its moving `v1` tag
   like the Claude review's `v2`.
-- **No entitlements.** The app opens other apps and connects to the container runtimes' Unix
-  sockets, neither of which needs one outside the App Sandbox, so the release keeps
-  prince-clockin's signature and hardened-runtime checks and drops its Apple Events check.
+- **Entitlements:** none until Cloud Logins lands; then
+  `com.apple.security.automation.apple-events` only, for Cloud Logins' custom Terminal commands
+  (owner, 2026-12-06; `2026-12-06-cloud-logins-design.md`). The release strips Sparkle's
+  `XPCServices` before re-signing and verifies the signature, hardened runtime, and that no
+  entitlement (once Cloud Logins lands: only Apple Events on the app bundle and zero entitlements
+  on all remaining nested executables and bundles under `Contents/Frameworks`) is carried.
 - **Releases:** Developer ID signing, `notarytool`, Sparkle feed at
   `https://updates.princelundgren.com/princedevtools/appcast.xml` (the host's prefixes carry no
   hyphen). Sparkle settings as prince-clockin's `Info.plist`: signed feed required, verification
@@ -128,12 +138,16 @@ single app must not become overwhelming (owner).
 
 - `NSStatusItem` with an `NSPopover` hosting SwiftUI, as prince-clockin's
   `StatusItemController.swift` and `AppDelegate.swift`, so its macOS 27 popover fixes carry over.
-- Two states: **normal** (a template SF Symbol) and **attention** (a different symbol, also red)
-  while the message area holds any message. Messages, not metrics, define attention, so every
-  later tool raises it the same way. The symbol differs, not only the colour. The status item's
-  accessibility label names the first message. No text in the menu bar.
+- Two states: **normal** (a template SF Symbol) and **attention** (a different symbol, red while
+  any red message shows, yellow while only yellow messages show) while the message area holds any
+  message. Messages, not metrics, define attention, so every later tool raises it the same way. The
+  symbol differs, not only the colour. The status item's accessibility label names the first
+  message. No text in the menu bar.
 - Opening the app while it runs opens the panel, so a menu bar that hides the icon doesn't lose
   it.
+- **Right-click menu** (once Cloud Logins lands): offers **Log In to N Due** (or **Log In** when
+  `N == 1`, while at least one due login is not currently running or queued), **Install Update
+  <version>…** (when waiting and not postponed), Settings…, Check for Updates… and Quit.
 
 ### Panel
 
@@ -157,6 +171,10 @@ single app must not become overwhelming (owner).
 │ │ ⓘ 3 listening    │ │ ⓘ 2 running │ │
 │ │ 1 orphaned       │ │ 1.2 GB      │ │
 │ └──────────────────┘ └─────────────┘ │
+│ ┌─ Logins ─────────┐                 │
+│ │ ● 4 active       │                 │
+│ │ Next in 3h 12m   │                 │
+│ └──────────────────┘                 │
 ├──────────────────────────────────────┤
 │ ⚙                                  ⏻ │
 └──────────────────────────────────────┘
@@ -165,9 +183,10 @@ single app must not become overwhelming (owner).
 - **Message area at the top** (owner chose top or bottom; top is this design's call: the problem
   is the first thing seen). One message per cause, in a fixed order: memory, disk, processes, CPU,
   a busy process, thermal; later tools' messages follow in panel order. A fixed order needs no
-  severity model and keeps the area from reshuffling. **One Open Activity Monitor button** at the
-  foot of the area, shown while any memory, CPU, busy-process, process or thermal message is
-  present. A message disappears when its cause ends.
+  severity model and keeps the area from reshuffling. **Trailing action buttons** sit at the foot
+  of the area per tool: **Open Activity Monitor** while any memory, CPU, busy-process, process or
+  thermal message is present, and **Log In to N Due** (or **Log In**) while Cloud Logins has due
+  sessions not already running or queued. A message disappears when its cause ends.
 - **Message wording** for the lines the mockup doesn't show: disk "28 GB free on the startup
   disk", processes "3,300 of 4,000 processes in use", a busy process "node has used 98 % of a
   core for 1 min" (it names the process, so it needs no culprit line). A busy process and the
@@ -179,24 +198,26 @@ single app must not become overwhelming (owner).
   card and its VoiceOver label say why it is red.
 - **Cards** in a two-column grid, all the same size: each as tall as the tallest, its lines at the
   top (owner, 2026-11-26). Each has a title, a status symbol and one or two lines. States:
-  green, red, memory's yellow, **informational** (blue, neither green nor red: a card that
-  reports without judging) and **"Not known yet"** (neutral, never green or red) until a card
-  has its first reading. Each state has its own symbol, never colour alone; colours use
-  prince-clockin's tokens with their Increase Contrast variants. Each card is one VoiceOver
-  element naming its value and state. A card that opens something on a click is a button,
+  green, red, yellow (memory warning or expiring logins), **informational** (blue, neither green
+  nor red: a card that reports without judging) and **"Not known yet"** (neutral, never green or
+  red) until a card has its first reading. Each state has its own symbol, never colour alone;
+  colours use prince-clockin's tokens with their Increase Contrast variants. Each card is one
+  VoiceOver element naming its value and state. A card that opens something on a click is a button,
   looking as the others do, whose VoiceOver hint says what the click does.
-- **A card that opens a list** (the Servers card, `2026-11-26-localhost-servers-design.md`, and
-  the Containers card, `2026-11-27-containers-design.md`): a click shows the panel's second
-  view, the list in place of the messages and cards, under a header with Back and the tool's
-  title. The footer stays; the panel widens for the list, narrows again on Back, and opens on the
-  cards each time.
+- **A card that opens a second view** (the Servers card, `2026-11-26-localhost-servers-design.md`,
+  the Containers card, `2026-11-27-containers-design.md`, and the Logins card,
+  `2026-12-06-cloud-logins-design.md`): a click shows the panel's second view in place of the
+  messages and cards, under a header with Back and the tool's title. The footer stays; the panel
+  widens for the second view, narrows again on Back, and opens on the cards each time (except when
+  a Cloud Logins notification opens it directly on the Logins view).
 - **The process card** shows the count over the limit with a thin linear gauge under it (owner:
   "a meter").
 - **Footer** as the Prince popover style: Settings left, Quit right. Sparkle's "update ready" row
   sits where prince-clockin puts it.
 - **Settings in a window**, not inside the popover: thresholds for several tools won't fit a
-  popover. A sidebar pane per tool, plus General (launch at login through `SMAppService.mainApp`,
-  off by default) and About (the version and Check for Updates).
+  popover. A sidebar pane per tool that has settings (three for Cloud Logins: Logins, Presets and
+  Notifications), plus General (launch at login through `SMAppService.mainApp`, off by default)
+  and About (the version and Check for Updates).
 - **Units:** disk in decimal GB as Finder counts (`ByteCountFormatStyle` `.file`), memory and swap in
   `.memory` style, each formatted for the user's locale.
 
@@ -326,10 +347,12 @@ Owner's requirement: no idle CPU, few idle wakeups, low RAM, no leaks.
 - **One timer for the rest:** every 60 s with about 10 s tolerance, so the system can coalesce it,
   reading the CPU counters, the process count, the disk free space, swap and the memory-pressure
   sysctl. Each read is a syscall or two, apart from the busy-process scan below; the reviewers
-  measured `statfs` at 0.004 to 0.012 ms. No other timer while the panel is closed.
-- **No App Nap assertion:** a late sample is harmless once samples carry their timestamp.
-  (prince-clockin holds App Nap off while its timer waits; copied here, with a timer always armed,
-  that would hold it off for life.)
+  measured `statfs` at 0.004 to 0.012 ms. No other System Health timer while the panel is closed;
+  Cloud Logins arms one deadline timer while it tracks logins (`2026-12-06-cloud-logins-design.md`).
+- **No App Nap assertion for System Health:** a late sample is harmless once samples carry their
+  timestamp. Cloud Logins holds `.userInitiatedAllowingIdleSystemSleep` while any tracked login
+  has a deadline — which with timed logins tracked is nearly always (matching `PrinceClockIn`,
+  still allowing idle sleep; owner, 2026-12-06) — and never when zero logins are tracked.
 - **While the panel is open:** a 2 s timer (tolerance at least 0.2 s) re-reads process count, disk,
   swap and memory pressure for the cards, and the panel takes the same reading as it opens. It
   never writes the CPU ring, and scans processes only when a message appears or the panel opens
@@ -338,12 +361,16 @@ Owner's requirement: no idle CPU, few idle wakeups, low RAM, no leaks.
   list is shown (`2026-11-26-localhost-servers-design.md`, "When it scans"), and the containers
   tool reads the runtimes' sockets on the same occasions, but never runs two scans at once
   (`2026-11-27-containers-design.md`, "When it scans").
-- **No subprocesses**; while the panel is closed, no polling of other apps and no per-process
-  scan except the busy-process one, which the tick runs only while the machine is busy enough for a
-  process to be at its clearing share (see "One busy process"). A scan of the user's 890
-  processes' CPU time measured 0.8 to 1.0 ms of CPU on a 12-core Mac, 2026-11-26, about 0.017 ms/s
-  at one a minute; reading every path as well took 2.3 to 3.8 ms, which would break the CPU budget
-  below on a busy Mac.
+- **No subprocesses in System Health, LocalServers or Containers**; Cloud Logins runs the cloud
+  CLIs directly by executable and argument list (never through a shell string) for user-initiated
+  logins and event-triggered validity checks, plus a fixed login-shell invocation (`zsh`/`bash`,
+  with a 5 s timeout, cached once it succeeds) on the first CLI invocation to resolve `PATH`
+  (`2026-12-06-cloud-logins-design.md`). While the panel is closed, no polling of other apps and
+  no per-process scan except the busy-process one, which the tick runs only while the machine is
+  busy enough for a process to be at its clearing share (see "One busy process"). A scan of the
+  user's 890 processes' CPU time measured 0.8 to 1.0 ms of CPU on a 12-core Mac, 2026-11-26, about
+  0.017 ms/s at one a minute; reading every path as well took 2.3 to 3.8 ms, which would break the
+  CPU budget below on a busy Mac.
 - **Low priority** (owner, 2026-11-26): every process scan, the busy-process one and the
   culprit's, runs as a `.background` priority task, so the system schedules it behind other apps'
   work and lowers its CPU and I/O priority. The result is applied when it arrives; nothing in the
@@ -362,10 +389,15 @@ Measured by the maintainer at the keyboard, since `powermetrics` needs root:
 |---|---|
 | CPU, panel never opened | under 0.05 ms/s |
 | CPU, panel never opened, one `yes > /dev/null` running throughout | under 0.05 ms/s |
+| CPU, panel never opened, timed Cloud Logins tracked (no check due) | under 0.05 ms/s |
 | Interrupt wakeups (`powermetrics` Intr), panel never opened | about 1 a minute (prince-clockin: 0.4) |
+| Interrupt wakeups (`powermetrics` Intr), panel never opened, timed Cloud Logins tracked | about 1 a minute |
 | Interrupt wakeups, 10 min after the panel was opened once and closed | the Metal timer's ~20 a minute plus 1 |
+| Interrupt wakeups, 10 min after the panel was opened once and closed, timed Cloud Logins tracked | the Metal timer's ~20 a minute plus 1 |
 | Memory footprint (`footprint`, `top` MEM) after 20 panel openings | under 51 MB (prince-clockin's, measured 2026-11-24), and within about 1 MB of the figure after 5 openings |
+| Memory footprint after 20 panel openings, timed Cloud Logins tracked | under 51 MB, and within about 1 MB of the figure after 5 openings |
 | Leaks after 50 panel open/close cycles | none, by `leaks <pid>` on a Debug build |
+| Leaks after 50 panel open/close cycles and one cancelled batch, timed Cloud Logins tracked | none, by `leaks <pid>` on a Debug build |
 
 A measurement past its budget blocks the release.
 

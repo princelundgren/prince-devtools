@@ -1,0 +1,478 @@
+import CloudLogins
+import Foundation
+import Testing
+import UserNotifications
+
+private final class SpyNotifier: Notifying, @unchecked Sendable {
+    private let lock = NSLock()
+    private var _expiry: [[Login]] = []
+    private var _customDone: [Login] = []
+    private var _approvalNeeded: [Login] = []
+    private var _saveFailed: [String] = []
+
+    var expiry: [[Login]] { lock.withLock { _expiry } }
+    var customDone: [Login] { lock.withLock { _customDone } }
+    var approvalNeeded: [Login] { lock.withLock { _approvalNeeded } }
+    var saveFailed: [String] { lock.withLock { _saveFailed } }
+
+    func postExpiryNotification(logins: [Login]) async { lock.withLock { _expiry.append(logins) } }
+    func postCustomDone(login: Login) async { lock.withLock { _customDone.append(login) } }
+    func postApprovalNeeded(login: Login) async { lock.withLock { _approvalNeeded.append(login) } }
+    func postSaveFailed(reason: String) async { lock.withLock { _saveFailed.append(reason) } }
+}
+
+private struct EmptyAWSReader: AWSCacheReading {
+    func state(session: String, previous: AWSCacheState) -> AWSCacheState { previous }
+}
+
+private struct EmptyGcloudReader: GcloudCredentialsReading {
+    func read() -> GcloudCredentials? { GcloudCredentials.none }
+}
+
+private struct EmptyAzureReader: AzureProfileReading {
+    func read() -> AzureProfile? { AzureProfile.none }
+}
+
+private final class MemoryApprovals: ApprovalStoring, @unchecked Sendable {
+    private let lock = NSLock()
+    private var digests: [UUID: String] = [:]
+
+    func approvedDigest(for loginID: UUID) -> String? { lock.withLock { digests[loginID] } }
+    func approve(loginID: UUID, command: String) { lock.withLock { digests[loginID] = commandDigest(for: command) } }
+    func revoke(loginID: UUID) { _ = lock.withLock { digests.removeValue(forKey: loginID) } }
+}
+
+private actor CountingPathResolver: PathResolving {
+    var count = 0
+    let path: ResolvedPath
+
+    init(path: ResolvedPath = ResolvedPath(directories: [], fromShell: true)) {
+        self.path = path
+    }
+
+    func resolvePath(forceRetry: Bool) async -> ResolvedPath {
+        count += 1
+        return path
+    }
+}
+
+private actor MockTerminal: TerminalOpening {
+    var opened: [String] = []
+    func open(command: String) async throws { opened.append(command) }
+}
+
+private actor ControllableRunner: ProcessRunning {
+    private let handler: @Sendable (URL, [String], Bool) async -> ProcessOutcome
+
+    init(handler: @escaping @Sendable (URL, [String], Bool) async -> ProcessOutcome) {
+        self.handler = handler
+    }
+
+    func run(
+        executable: URL, arguments: [String], environment: [String: String], timeout: Duration
+    ) async -> ProcessOutcome {
+        await handler(executable, arguments, false)
+    }
+
+    func runDiscardingStandardOutput(
+        executable: URL, arguments: [String], environment: [String: String], timeout: Duration
+    ) async -> ProcessOutcome {
+        await handler(executable, arguments, true)
+    }
+}
+
+private final class MutableClock: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value: Date
+
+    init(_ value: Date) { self.value = value }
+    func now() -> Date { lock.withLock { value } }
+    func set(_ newValue: Date) { lock.withLock { value = newValue } }
+}
+
+@Suite("Coordinator and ExpiryNotifications")
+struct CoordinatorAndNotificationsTests {
+    @Test func notificationContentAndActions() {
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        let expiring = Login(
+            displayName: "Prod",
+            kind: .awsSSOSession(name: "prod"),
+            sessionLength: 3600,
+            loginTime: now.addingTimeInterval(-3000))
+        let expired = Login(
+            displayName: "Dev",
+            kind: .awsSSOSession(name: "dev"),
+            sessionLength: 3600,
+            loginTime: now.addingTimeInterval(-4000))
+
+        let single = expiryNotificationContent([expiring], now: now, locale: Locale(identifier: "en_US"))
+        #expect(single.title == "Prod expires in 10m")
+        #expect(single.ids == [expiring.id])
+
+        let grouped = expiryNotificationContent([expiring, expired], now: now, locale: Locale(identifier: "en_US"))
+        #expect(grouped.title == "2 logins need logging in")
+        #expect(grouped.body.contains("Prod: expires in 10m"))
+        #expect(grouped.body.contains("Dev: expired"))
+
+        let customWithCmd = Login(displayName: "VPN", kind: .custom(command: "vpn"))
+        let customNoCmd = Login(displayName: "Portal", kind: .custom(command: nil))
+        #expect(customDoneContent(customWithCmd).title.contains("Terminal"))
+        #expect(!customDoneContent(customNoCmd).title.contains("Terminal"))
+        #expect(customApprovalContent(customWithCmd).title == "VPN needs approval")
+
+        #expect(notificationAction(actionIdentifier: NotificationActionID.logIn, loginIDs: [expiring.id.uuidString])
+            == .logIn([expiring.id]))
+        #expect(notificationAction(actionIdentifier: NotificationActionID.done, loginIDs: [customWithCmd.id.uuidString])
+            == .customDone(customWithCmd.id))
+        #expect(notificationAction(actionIdentifier: UNNotificationDefaultActionIdentifier, loginIDs: [])
+            == .openLoginsView)
+        #expect(notificationAction(actionIdentifier: UNNotificationDismissActionIdentifier, loginIDs: []) == nil)
+    }
+
+    @MainActor
+    @Test func zeroLoginsHasZeroIdleWork() async throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("pdt-coord-empty-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let pathResolver = CountingPathResolver()
+        let runner = ControllableRunner { _, _, _ in .exited(code: 0, output: "") }
+        let approvals = MemoryApprovals()
+        let queue = LoginQueue(
+            runner: runner, pathResolver: pathResolver, terminal: MockTerminal(), approvals: approvals)
+        let coordinator = Coordinator(
+            store: CloudLoginsStore(directory: dir),
+            queue: queue,
+            checker: DatabricksChecker(runner: runner, pathResolver: pathResolver),
+            gcloudChecker: GcloudChecker(runner: runner, pathResolver: pathResolver),
+            azureChecker: AzureChecker(runner: runner, pathResolver: pathResolver, profile: EmptyAzureReader()),
+            aws: EmptyAWSReader(),
+            gcloud: EmptyGcloudReader(),
+            azure: EmptyAzureReader(),
+            notifier: SpyNotifier(),
+            approvals: approvals,
+            configPaths: ConfigPaths(
+                awsConfig: dir.appendingPathComponent("aws"),
+                databricksConfig: dir.appendingPathComponent("dbx"),
+                gcloudConfig: dir.appendingPathComponent("gcloud"),
+                azureConfig: dir.appendingPathComponent("azure")))
+
+        await coordinator.start()
+        #expect(coordinator.trackedWatchKinds.isEmpty)
+        #expect(coordinator.nextTickDeadline(shown: .none, calendar: Calendar(identifier: .gregorian)) == nil)
+        #expect(await pathResolver.count == 0)
+    }
+
+    @MainActor
+    @Test func commandApprovalAndImportFromPrinceClockIn() async throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("pdt-coord-import-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let pciURL = dir.appendingPathComponent("prince-clockin-state.json")
+        let importedCustom = Login(displayName: "VPN", kind: .custom(command: "vpn-connect"))
+        let sourceStore = CloudLoginsStore(directory: dir.appendingPathComponent("pci", isDirectory: true))
+        try sourceStore.save(CloudLoginsState(logins: [importedCustom]))
+        try FileManager.default.copyItem(at: sourceStore.fileURL, to: pciURL)
+
+        let pathResolver = CountingPathResolver()
+        let runner = ControllableRunner { _, _, _ in .exited(code: 0, output: "") }
+        let approvals = MemoryApprovals()
+        let notifier = SpyNotifier()
+        let terminal = MockTerminal()
+        let queue = LoginQueue(
+            runner: runner, pathResolver: pathResolver, terminal: terminal, approvals: approvals)
+        let coordinator = Coordinator(
+            store: CloudLoginsStore(directory: dir.appendingPathComponent("pdt", isDirectory: true)),
+            queue: queue,
+            checker: DatabricksChecker(runner: runner, pathResolver: pathResolver),
+            gcloudChecker: GcloudChecker(runner: runner, pathResolver: pathResolver),
+            azureChecker: AzureChecker(runner: runner, pathResolver: pathResolver, profile: EmptyAzureReader()),
+            aws: EmptyAWSReader(),
+            gcloud: EmptyGcloudReader(),
+            azure: EmptyAzureReader(),
+            notifier: notifier,
+            approvals: approvals,
+            configPaths: ConfigPaths(
+                awsConfig: dir.appendingPathComponent("aws"),
+                databricksConfig: dir.appendingPathComponent("dbx"),
+                gcloudConfig: dir.appendingPathComponent("gcloud"),
+                azureConfig: dir.appendingPathComponent("azure")),
+            princeClockInStateURL: pciURL)
+
+        await coordinator.start()
+        #expect(coordinator.canOfferPrinceClockInImport)
+        try coordinator.importFromPrinceClockIn()
+        #expect(coordinator.didImportFromPrinceClockIn)
+        #expect(!coordinator.canOfferPrinceClockInImport)
+        #expect(coordinator.needsApproval(id: importedCustom.id))
+
+        // Editing an unapproved command keeps it unapproved.
+        coordinator.setCommand(id: importedCustom.id, to: "vpn-connect --fast")
+        #expect(coordinator.needsApproval(id: importedCustom.id))
+
+        // Explicit approve works; editing to a BiDi string revokes approval.
+        coordinator.approveCommand(id: importedCustom.id)
+        #expect(!coordinator.needsApproval(id: importedCustom.id))
+        coordinator.setCommand(id: importedCustom.id, to: "vpn\u{202E}evil")
+        #expect(coordinator.needsApproval(id: importedCustom.id))
+
+        // Starting unapproved login pauses, focuses Logins view, and notifies.
+        var focusCount = 0
+        coordinator.onFocusLoginsViewRequested = { focusCount += 1 }
+        coordinator.logIn([importedCustom.id])
+        for _ in 0..<40 where coordinator.awaitingApprovalID != importedCustom.id {
+            try? await Task.sleep(for: .milliseconds(25))
+        }
+        #expect(coordinator.awaitingApprovalID == importedCustom.id)
+        #expect(focusCount == 1)
+        #expect(notifier.approvalNeeded.map(\.id) == [importedCustom.id])
+
+        // Dismissing ("Not Now") skips cleanly without marking failure.
+        coordinator.dismissPendingApproval(id: importedCustom.id)
+        for _ in 0..<40 where coordinator.isBatchRunning {
+            try? await Task.sleep(for: .milliseconds(25))
+        }
+        #expect(coordinator.lastFailures[importedCustom.id] == nil)
+        #expect(await terminal.opened.isEmpty)
+    }
+
+    @MainActor
+    @Test func tickRespectsWorkingHoursAndNotifiesOnce() async throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("pdt-coord-tick-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(secondsFromGMT: 0)!
+        // Monday 2026-12-07 06:00 UTC (before 08:00–17:00 working hours)
+        let beforeHours = cal.date(from: DateComponents(year: 2026, month: 12, day: 7, hour: 6, minute: 0))!
+        let duringHours = cal.date(from: DateComponents(year: 2026, month: 12, day: 7, hour: 9, minute: 0))!
+        let clock = MutableClock(beforeHours)
+
+        let login = Login(
+            displayName: "Prod",
+            kind: .awsSSOSession(name: "prod"),
+            sessionLength: 3600,
+            loginTime: beforeHours.addingTimeInterval(-3300))
+        let settings = CloudLoginsSettings(
+            notificationLeadTime: 1800,
+            loginTimeout: 300,
+            workingHours: WorkingHours(isOn: true, startMinute: 8 * 60, endMinute: 17 * 60, weekdays: [2]))
+        let store = CloudLoginsStore(directory: dir)
+        try store.save(CloudLoginsState(logins: [login], settings: settings))
+
+        let pathResolver = CountingPathResolver()
+        let runner = ControllableRunner { _, _, _ in .exited(code: 0, output: "") }
+        let notifier = SpyNotifier()
+        let approvals = MemoryApprovals()
+        let queue = LoginQueue(
+            runner: runner, pathResolver: pathResolver, terminal: MockTerminal(), approvals: approvals,
+            clock: { clock.now() })
+        let coordinator = Coordinator(
+            store: store,
+            queue: queue,
+            checker: DatabricksChecker(runner: runner, pathResolver: pathResolver, clock: { clock.now() }),
+            gcloudChecker: GcloudChecker(runner: runner, pathResolver: pathResolver, clock: { clock.now() }),
+            azureChecker: AzureChecker(
+                runner: runner, pathResolver: pathResolver, profile: EmptyAzureReader(), clock: { clock.now() }),
+            aws: EmptyAWSReader(),
+            gcloud: EmptyGcloudReader(),
+            azure: EmptyAzureReader(),
+            notifier: notifier,
+            approvals: approvals,
+            configPaths: ConfigPaths(
+                awsConfig: dir.appendingPathComponent("aws"),
+                databricksConfig: dir.appendingPathComponent("dbx"),
+                gcloudConfig: dir.appendingPathComponent("gcloud"),
+                azureConfig: dir.appendingPathComponent("azure")),
+            clock: { clock.now() })
+
+        await coordinator.start()
+        await coordinator.tick(calendar: cal)
+        #expect(notifier.expiry.isEmpty)
+
+        clock.set(duringHours)
+        await coordinator.tick(calendar: cal)
+        #expect(notifier.expiry.count == 1)
+        #expect(notifier.expiry[0].map(\.id) == [login.id])
+
+        // Second tick for the same expiry does not re-notify.
+        await coordinator.tick(calendar: cal)
+        #expect(notifier.expiry.count == 1)
+    }
+
+    @MainActor
+    @Test func automaticPostExpiryCheckTriggersStillValidAfterWarningWindow() async throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("pdt-coord-stillvalid-\(UUID().uuidString)", isDirectory: true)
+        let binDir = dir.appendingPathComponent("bin", isDirectory: true)
+        try FileManager.default.createDirectory(at: binDir, withIntermediateDirectories: true)
+        let dbxBin = binDir.appendingPathComponent("databricks")
+        try "#!/bin/sh\nexit 0\n".write(to: dbxBin, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: dbxBin.path)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let loginAt = Date(timeIntervalSince1970: 1_700_000_000)
+        let warningAt = loginAt.addingTimeInterval(3600 - 600) // 10 min before expiry
+        let afterExpiry = loginAt.addingTimeInterval(3600 + 60) // 1 min past expiry (>5 min after warningAt)
+        let clock = MutableClock(warningAt)
+
+        let login = Login(
+            displayName: "Workspace",
+            kind: .databricksProfile(name: "ws", accountLevel: false),
+            sessionLength: 3600,
+            loginTime: loginAt)
+        let store = CloudLoginsStore(directory: dir.appendingPathComponent("store", isDirectory: true))
+        try store.save(CloudLoginsState(logins: [login]))
+
+        let pathResolver = CountingPathResolver(path: ResolvedPath(directories: [binDir], fromShell: true))
+        let runner = ControllableRunner { _, _, _ in .exited(code: 0, output: "") }
+        let approvals = MemoryApprovals()
+        let queue = LoginQueue(
+            runner: runner, pathResolver: pathResolver, terminal: MockTerminal(), approvals: approvals,
+            clock: { clock.now() })
+        let coordinator = Coordinator(
+            store: store,
+            queue: queue,
+            checker: DatabricksChecker(runner: runner, pathResolver: pathResolver, clock: { clock.now() }),
+            gcloudChecker: GcloudChecker(runner: runner, pathResolver: pathResolver, clock: { clock.now() }),
+            azureChecker: AzureChecker(
+                runner: runner, pathResolver: pathResolver, profile: EmptyAzureReader(), clock: { clock.now() }),
+            aws: EmptyAWSReader(),
+            gcloud: EmptyGcloudReader(),
+            azure: EmptyAzureReader(),
+            notifier: SpyNotifier(),
+            approvals: approvals,
+            configPaths: ConfigPaths(
+                awsConfig: dir.appendingPathComponent("aws"),
+                databricksConfig: dir.appendingPathComponent("dbx"),
+                gcloudConfig: dir.appendingPathComponent("gcloud"),
+                azureConfig: dir.appendingPathComponent("azure")),
+            clock: { clock.now() })
+
+        let cal = Calendar(identifier: .gregorian)
+        await coordinator.start()
+
+        // Warning-window tick checks and notifies.
+        await coordinator.tick(calendar: cal)
+        #expect(coordinator.model.state.logins[0].lastLiveAnswer?.result == .valid)
+        #expect(!isStillValid(coordinator.model.state.logins[0], now: afterExpiry))
+
+        // Post-expiry tick must check again and mark Still valid.
+        clock.set(afterExpiry)
+        await coordinator.tick(calendar: cal)
+        #expect(isStillValid(coordinator.model.state.logins[0], now: afterExpiry))
+    }
+
+    @MainActor
+    @Test func startingLoginCancelsInFlightCheckAndDiscardsStaleResult() async throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("pdt-coord-cancelcheck-\(UUID().uuidString)", isDirectory: true)
+        let binDir = dir.appendingPathComponent("bin", isDirectory: true)
+        try FileManager.default.createDirectory(at: binDir, withIntermediateDirectories: true)
+        let dbxBin = binDir.appendingPathComponent("databricks")
+        try "#!/bin/sh\nexit 0\n".write(to: dbxBin, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: dbxBin.path)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        let clock = MutableClock(now)
+        let login = Login(
+            displayName: "Workspace",
+            kind: .databricksProfile(name: "ws", accountLevel: false),
+            sessionLength: 3600,
+            loginTime: now.addingTimeInterval(-100))
+        let store = CloudLoginsStore(directory: dir.appendingPathComponent("store", isDirectory: true))
+        try store.save(CloudLoginsState(logins: [login]))
+
+        let checkStarted = AsyncStream.makeStream(of: Void.self)
+        let pathResolver = CountingPathResolver(path: ResolvedPath(directories: [binDir], fromShell: true))
+        let runner = ControllableRunner { _, args, discardsStdout in
+            if discardsStdout {
+                // Slow live check that would return invalid if not cancelled.
+                checkStarted.continuation.yield(())
+                try? await Task.sleep(for: .seconds(5))
+                if Task.isCancelled { return .cancelled }
+                return .exited(code: 1, output: "error getting token: cache: no cached credentials")
+            }
+            // Fast login command.
+            #expect(args.contains("login"))
+            return .exited(code: 0, output: "")
+        }
+
+        let approvals = MemoryApprovals()
+        let queue = LoginQueue(
+            runner: runner, pathResolver: pathResolver, terminal: MockTerminal(), approvals: approvals,
+            clock: { clock.now() })
+        let coordinator = Coordinator(
+            store: store,
+            queue: queue,
+            checker: DatabricksChecker(runner: runner, pathResolver: pathResolver, clock: { clock.now() }),
+            gcloudChecker: GcloudChecker(runner: runner, pathResolver: pathResolver, clock: { clock.now() }),
+            azureChecker: AzureChecker(
+                runner: runner, pathResolver: pathResolver, profile: EmptyAzureReader(), clock: { clock.now() }),
+            aws: EmptyAWSReader(),
+            gcloud: EmptyGcloudReader(),
+            azure: EmptyAzureReader(),
+            notifier: SpyNotifier(),
+            approvals: approvals,
+            configPaths: ConfigPaths(
+                awsConfig: dir.appendingPathComponent("aws"),
+                databricksConfig: dir.appendingPathComponent("dbx"),
+                gcloudConfig: dir.appendingPathComponent("gcloud"),
+                azureConfig: dir.appendingPathComponent("azure")),
+            clock: { clock.now() })
+
+        await coordinator.start()
+        let checkTask = Task { await coordinator.checkNow() }
+
+        // Wait until the live check is actually in flight, then start the login.
+        var iterator = checkStarted.stream.makeAsyncIterator()
+        _ = await iterator.next()
+        clock.set(now.addingTimeInterval(1))
+        coordinator.logIn([login.id])
+
+        await checkTask.value
+        for _ in 0..<40 where coordinator.isBatchRunning {
+            try? await Task.sleep(for: .milliseconds(25))
+        }
+        // The stale invalid check must have been cancelled/discarded, not applied.
+        #expect(coordinator.model.state.logins[0].lastLiveAnswer == nil)
+        #expect(!isInvalidated(coordinator.model.state.logins[0]))
+    }
+
+    @Test func sameSecondNewLoginClearsInvalidationAndLogoutClearsPossibleLogin() {
+        let now = Date(timeIntervalSince1970: 1_700_000_000.2)
+        var model = LoginsModel(state: CloudLoginsState(logins: [
+            Login(displayName: "Dev", kind: .awsSSOSession(name: "dev"), sessionLength: 3600)
+        ]))
+        let id = model.state.logins[0].id
+        model.apply(AWSCacheObservation.possibleLogin(at: now), login: id, now: now)
+        #expect(model.possibleLogins[id] != nil)
+        model.apply(AWSCacheObservation.loggedOut, login: id, now: now)
+        #expect(isInvalidated(model.state.logins[0]))
+        #expect(model.possibleLogins[id] == nil)
+        model.apply(QueueEvent.succeeded(id: id, at: now.addingTimeInterval(0.3)))
+        #expect(!isInvalidated(model.state.logins[0]))
+    }
+
+    @Test func formatsHelpers() {
+        let locale = Locale(identifier: "en_US")
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(secondsFromGMT: 0)!
+        let now = cal.date(from: DateComponents(year: 2026, month: 12, day: 6, hour: 14, minute: 30))!
+        let earlier = cal.date(from: DateComponents(year: 2020, month: 11, day: 17, hour: 9, minute: 15))!
+
+        #expect(timeLeftText(45, locale: locale) == "<1m")
+        #expect(spokenTimeLeftText(45, locale: locale) == "less than a minute")
+        #expect(spokenTimeLeftText(3720, locale: locale) == "1 hour, 2 minutes")
+        #expect(batchProgressText(BatchProgress(position: 2, total: 5)) == "2 of 5")
+        #expect(dayAndTimeAfterAVerbText(earlier, locale: locale, calendar: cal).hasPrefix("on "))
+        #expect(liveCheckText(LiveCheckRecord(at: now, result: .valid), now: now, locale: locale, calendar: cal)
+            .hasSuffix(" · valid"))
+        #expect(liveCheckText(LiveCheckRecord(at: earlier, result: .couldntCheck), now: now, locale: locale, calendar: cal)
+            .hasSuffix(" · couldn't check"))
+    }
+}

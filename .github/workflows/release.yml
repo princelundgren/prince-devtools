@@ -162,7 +162,7 @@ jobs:
           sign "$sparkle"
           sign --preserve-metadata=entitlements "$APP"
 
-      - name: Check the signature, hardened runtime and that there are no entitlements
+      - name: Check the signature, hardened runtime and entitlements
         run: |
           codesign --verify --deep --strict --verbose=2 "$APP"
           details="$(codesign -d --verbose=2 "$APP" 2>&1)"
@@ -170,8 +170,23 @@ jobs:
             echo "::error::The hardened runtime isn't on"
             exit 1
           fi
-          entitlements="$(codesign -d --entitlements - --xml "$APP" 2>/dev/null)"
-          if [[ "$entitlements" == *"<key>"* ]]; then echo "::error::The signed app carries entitlements"; exit 1; fi
+          expected='{"com.apple.security.automation.apple-events":true}'
+          actual="$(codesign -d --entitlements - --xml "$APP" 2>/dev/null | plutil -convert json -o - - | jq -cS '.')"
+          if [[ "$actual" != "$expected" ]]; then
+            echo "::error::The signed app's entitlements ($actual) do not match $expected"
+            exit 1
+          fi
+          while IFS= read -r -d '' item; do
+            if [[ -f "$item" ]]; then
+              file_type="$(file -b "$item")"
+              [[ "$file_type" == *Mach-O* ]] || continue
+            fi
+            nested_entitlements="$(codesign -d --entitlements - "$item" 2>/dev/null)"
+            if [[ -n "$nested_entitlements" ]]; then
+              echo "::error::Nested item carries entitlements: $item"
+              exit 1
+            fi
+          done < <(find "$APP/Contents/Frameworks" \( -type d \( -name '*.framework' -o -name '*.app' -o -name '*.xpc' -o -name '*.bundle' -o -name '*.appex' \) -o \( -type f -perm +111 \) \) -print0)
 
       - name: Build, sign and notarize the DMG
         env:

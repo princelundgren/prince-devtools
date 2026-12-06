@@ -22,6 +22,8 @@
     <string>$(MACOSX_DEPLOYMENT_TARGET)</string>
     <key>LSUIElement</key>
     <true/>
+    <key>NSAppleEventsUsageDescription</key>
+    <string>PrinceDevTools opens your custom login commands in a Terminal window.</string>
     <key>SUEnableAutomaticChecks</key>
     <true/>
     <key>SUEnableSystemProfiling</key>

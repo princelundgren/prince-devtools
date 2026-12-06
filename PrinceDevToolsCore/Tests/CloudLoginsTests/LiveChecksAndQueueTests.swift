@@ -278,6 +278,9 @@ struct LiveChecksAndQueueTests {
         // Allow FSEvents stream to register before writing.
         try await Task.sleep(for: .milliseconds(200))
         try "ignored".write(to: dir.appendingPathComponent("other.json"), atomically: true, encoding: .utf8)
+        try await Task.sleep(for: .milliseconds(1300))
+        #expect(changes == 0)
+
         try "hit".write(to: dir.appendingPathComponent("target.json"), atomically: true, encoding: .utf8)
 
         for _ in 0..<40 where changes == 0 {

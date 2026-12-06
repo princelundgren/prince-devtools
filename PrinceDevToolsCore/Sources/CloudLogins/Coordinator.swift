@@ -207,6 +207,7 @@ public final class Coordinator {
 
     private struct CheckRequest {
         let loginIDs: [UUID]
+        let phases: [UUID: CheckedPhase]
         let now: Date
         let bypassCooldown: Bool
         let forcePathRetry: Bool
@@ -223,7 +224,7 @@ public final class Coordinator {
     @ObservationIgnored private var activeCheck: (token: UUID, cli: CheckableCLI, task: Task<LiveCheckOutcome, Never>)?
     @ObservationIgnored private var checkQueue: [CheckRequest] = []
     @ObservationIgnored private var isRunningCheckLoop = false
-    @ObservationIgnored private var lastLoginStartedAt: [CheckableCLI: Date] = [:]
+    @ObservationIgnored private var loginStartGeneration: [CheckableCLI: UInt64] = [:]
     @ObservationIgnored private var isFirstCheckAfterWake = false
     @ObservationIgnored private var shouldCheckDueOnNextTick = true
     @ObservationIgnored private var isTicking = false
@@ -326,12 +327,13 @@ public final class Coordinator {
             let checkOnThisTick = shouldCheckDueOnNextTick
             shouldCheckDueOnNextTick = false
             var checkIDs: [UUID] = []
+            var targetPhases: [UUID: CheckedPhase] = [:]
             for login in model.state.logins {
                 guard login.kind.isCheckable, isDue(login, now: tickTime, leadTime: leadTime) else { continue }
                 if let targetExpiry = expiry(of: login) {
                     let phase = CheckedPhase(expiry: targetExpiry, postExpiry: tickTime >= targetExpiry)
                     if checkOnThisTick || checkedPhaseByExpiry[login.id] != phase {
-                        checkedPhaseByExpiry[login.id] = phase
+                        targetPhases[login.id] = phase
                         checkIDs.append(login.id)
                     }
                 } else if checkOnThisTick {
@@ -340,7 +342,7 @@ public final class Coordinator {
             }
             let due = model.takeExpiryNotifications(now: tickTime, calendar: calendar)
             saveIfChanged()
-            await check(checkIDs, now: tickTime, bypassCooldown: false, forcePathRetry: false)
+            await check(checkIDs, phases: targetPhases, now: tickTime, bypassCooldown: false, forcePathRetry: false)
             let notified = due.compactMap(login).filter {
                 isDue($0, now: tickTime, leadTime: leadTime) && !isStillValid($0, now: tickTime)
             }
@@ -608,7 +610,7 @@ public final class Coordinator {
             queued.removeAll { $0 == id }
             lastFailures[id] = nil
             if let cli = cliKind(for: login(id)?.kind) {
-                lastLoginStartedAt[cli] = clock()
+                loginStartGeneration[cli, default: 0] &+= 1
                 if activeCheck?.cli == cli {
                     activeCheck?.task.cancel()
                 }
@@ -709,6 +711,7 @@ public final class Coordinator {
 
     private func check(
         _ loginIDs: [UUID],
+        phases: [UUID: CheckedPhase] = [:],
         now: Date,
         bypassCooldown: Bool,
         forcePathRetry: Bool
@@ -718,6 +721,7 @@ public final class Coordinator {
             checkQueue.append(
                 CheckRequest(
                     loginIDs: loginIDs,
+                    phases: phases,
                     now: now,
                     bypassCooldown: bypassCooldown,
                     forcePathRetry: forcePathRetry,
@@ -755,7 +759,7 @@ public final class Coordinator {
                   let cli = cliKind(for: login.kind),
                   !isLoginRunning(for: cli)
             else { continue }
-            let checkStartedAt = clock()
+            let startGeneration = loginStartGeneration[cli, default: 0]
             let lastAnswerAt = login.lastLiveAnswer?.at
             let token = UUID()
             let task = Task<LiveCheckOutcome, Never> { [checker, gcloudChecker, azureChecker] in
@@ -790,10 +794,14 @@ public final class Coordinator {
             let outcome = await task.value
             if activeCheck?.token == token { activeCheck = nil }
 
-            // Discard if cancelled or if a login of the same CLI started at or after checkStartedAt.
-            if task.isCancelled || isLoginRunning(for: cli) { continue }
-            if let loginStarted = lastLoginStartedAt[cli], loginStarted >= checkStartedAt { continue }
+            // Discard if cancelled or if a login of the same CLI started during the check.
+            if task.isCancelled || isLoginRunning(for: cli) || loginStartGeneration[cli, default: 0] != startGeneration {
+                continue
+            }
             if let result = outcome.result {
+                if let phase = request.phases[login.id] {
+                    checkedPhaseByExpiry[login.id] = phase
+                }
                 model.apply(result, login: login.id, now: request.now)
             }
         }

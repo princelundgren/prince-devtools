@@ -138,6 +138,25 @@ struct ProcessRunnerAndShellPathTests {
         }
     }
 
+    @Test func posixRunnerKillAllTerminatesRunningProcess() async {
+        let runner = PosixProcessRunner()
+        let task = Task {
+            await runner.run(
+                executable: URL(fileURLWithPath: "/bin/sleep"),
+                arguments: ["30"],
+                environment: [:],
+                timeout: .seconds(30))
+        }
+        try? await Task.sleep(for: .milliseconds(100))
+        runner.killAll()
+        let outcome = await task.value
+        if case .signalled(let signal, _) = outcome {
+            #expect(signal == SIGKILL)
+        } else {
+            Issue.record("Expected .signalled(SIGKILL), got \(outcome)")
+        }
+    }
+
     @Test func shellPathRejectsNonAllowlistedShells() async {
         let runner = MockProcessRunner { _ in .exited(code: 0, output: "") }
         let fakeZsh = ShellPathResolver(

@@ -463,7 +463,7 @@ struct CoordinatorAndNotificationsTests {
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = TimeZone(secondsFromGMT: 0)!
         let now = cal.date(from: DateComponents(year: 2026, month: 12, day: 6, hour: 14, minute: 30))!
-        let earlier = cal.date(from: DateComponents(year: 2026, month: 11, day: 17, hour: 9, minute: 15))!
+        let earlier = cal.date(from: DateComponents(year: 2020, month: 11, day: 17, hour: 9, minute: 15))!
 
         #expect(timeLeftText(45, locale: locale) == "<1m")
         #expect(spokenTimeLeftText(45, locale: locale) == "less than a minute")

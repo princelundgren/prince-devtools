@@ -253,16 +253,16 @@ public actor LoginQueue {
             timeout: .seconds(timeout))
         switch outcome {
         case .exited(0, let output):
-            outputs[id] = output
+            outputs[id] = output.isEmpty ? nil : output
             return .succeeded(id: id, at: clock())
         case .exited(let code, let output):
-            outputs[id] = output
+            outputs[id] = output.isEmpty ? nil : output
             return .failed(id: id, reason: .exitCode(code))
         case .signalled(let signal, let output):
-            outputs[id] = output
+            outputs[id] = output.isEmpty ? nil : output
             return .failed(id: id, reason: .signal(signal))
         case .timedOut(let output):
-            outputs[id] = output
+            outputs[id] = output.isEmpty ? nil : output
             return .failed(id: id, reason: .timedOut)
         case .cancelled:
             return .failed(id: id, reason: .cancelled)

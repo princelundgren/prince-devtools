@@ -322,6 +322,8 @@ private final class SpawnedProcessBox: @unchecked Sendable {
                         guard !Task.isCancelled else { return }
                         self?.killNow()
                     }
+                } else if stopReason == .cancelled {
+                    reason = .cancelled
                 }
             case .reaped, .cancelledEarly:
                 break

@@ -7,9 +7,16 @@ Everything in this repository is public: code, docs, commit messages, issues and
 - **The design is the authority:** `docs/superpowers/specs/2026-11-24-princedevtools-design.md`.
   A change that makes it untrue updates it in the same commit.
 - **Privacy is a product feature.** No telemetry, analytics, crash reporting or SDK that collects
-  any of them. The app has no entitlements.
-- **No subprocesses.** The app reads the kernel through its APIs and the container runtimes through
-  their Docker Engine API sockets, and opens other apps only through `NSWorkspace`.
+  any of them. The app carries only `com.apple.security.automation.apple-events` (for Cloud
+  Logins' custom Terminal commands, once Cloud Logins lands; zero entitlements before that).
+- **Subprocesses only in `CloudLogins`.** System Health, LocalServers and Containers read the
+  kernel through its APIs and container runtimes through their Docker Engine API sockets, and open
+  other apps only through `NSWorkspace`. `CloudLogins` runs the cloud CLIs directly by executable
+  and argument list (never through a shell string) for user-initiated logins and event-triggered
+  validity checks, plus a fixed login-shell invocation (`zsh`/`bash`, with a 5 s timeout, cached
+  once it succeeds) on the first CLI invocation to resolve `PATH`, and sends user-approved Custom
+  commands to Terminal (by bundle identifier) as a `do script` Apple event, never as AppleScript
+  source.
 - **Changes land through a pull request**, with signed commits.
 - **CI runs on the maintainer's self-hosted pool `prince-devtools-macos`**, a fresh macOS VM per
   job with Xcode 27.2 selected, no secrets and no local network. A fork's pull request runs on
@@ -35,6 +42,9 @@ Everything in this repository is public: code, docs, commit messages, issues and
 - **Releases** run from a `v*` tag on `main` (`.github/workflows/release.yml`), after the CI
   workflow passes. A tag with a suffix (`v0.1.0-rc.1`) is a rehearsal: it uploads only the
   rehearsal appcast and makes no GitHub release. Never rename `release.yml`: Sparkle's build number
-  is that workflow's run number. The app has no entitlements, and the release fails if the signed
-  app carries any. The signing, notarization, Sparkle and upload secrets, and the `AWS_REGION`
-  variable, go in the `release` environment; the maintainer sets them and pushes the tags.
+  is that workflow's run number. The release strips Sparkle's `XPCServices` before re-signing and
+  fails unless the signed app carries only `com.apple.security.automation.apple-events` and zero
+  entitlements on all remaining nested executables and bundles under `Contents/Frameworks` (once
+  Cloud Logins lands; zero entitlements before that). The signing, notarization, Sparkle and upload
+  secrets, and the `AWS_REGION` variable, go in the `release` environment; the maintainer sets them
+  and pushes the tags.

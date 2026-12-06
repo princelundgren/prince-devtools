@@ -94,9 +94,16 @@ public final class PosixProcessRunner: ProcessRunning {
             return .launchFailed("\(executable.lastPathComponent): \(posixErrorMessage(errno))")
         }
         let readFD = pipeFDs[0]
-        let writeFD = pipeFDs[1]
+        var writeFD = pipeFDs[1]
         _ = Darwin.fcntl(readFD, F_SETFD, FD_CLOEXEC)
         _ = Darwin.fcntl(writeFD, F_SETFD, FD_CLOEXEC)
+        if writeFD <= STDERR_FILENO {
+            let moved = Darwin.fcntl(writeFD, F_DUPFD_CLOEXEC, STDERR_FILENO + 1)
+            if moved >= 0 {
+                _ = Darwin.close(writeFD)
+                writeFD = moved
+            }
+        }
         let currentFlags = Darwin.fcntl(readFD, F_GETFL)
         if currentFlags >= 0 {
             _ = Darwin.fcntl(readFD, F_SETFL, currentFlags | O_NONBLOCK)

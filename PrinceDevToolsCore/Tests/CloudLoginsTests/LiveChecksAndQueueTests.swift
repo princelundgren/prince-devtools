@@ -297,6 +297,15 @@ struct LiveChecksAndQueueTests {
         }
         #expect(changes > beforeRoot)
 
+        // Confirm the restarted stream observes subsequent writes to the recreated directory.
+        let afterRoot = changes
+        try await Task.sleep(for: .milliseconds(200))
+        try "after-root".write(to: dir.appendingPathComponent("target.json"), atomically: true, encoding: .utf8)
+        for _ in 0..<40 where changes == afterRoot {
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        #expect(changes > afterRoot)
+
         // After stop(), no further callbacks arrive.
         watcher.stop()
         let afterStop = changes

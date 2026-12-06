@@ -468,6 +468,7 @@ public final class Coordinator {
         didImportFromPrinceClockIn = true
         shouldCheckDueOnNextTick = true
         let importTime = clock()
+        now = importTime
         observeAWSCaches(now: importTime)
         observeGcloudCredentials(now: importTime)
         observeAzureProfile(now: importTime)
@@ -509,9 +510,11 @@ public final class Coordinator {
         {
             approvals.approve(loginID: login.id, command: command)
         }
-        if case .awsSSOSession = login.kind { observeAWSCaches(now: clock()) }
-        if case .gcloudAccount = login.kind { observeGcloudCredentials(now: clock()) }
-        if case .azureTenant = login.kind { observeAzureProfile(now: clock()) }
+        let addTime = clock()
+        now = addTime
+        if case .awsSSOSession = login.kind { observeAWSCaches(now: addTime) }
+        if case .gcloudAccount = login.kind { observeGcloudCredentials(now: addTime) }
+        if case .azureTenant = login.kind { observeAzureProfile(now: addTime) }
         saveIfChanged()
     }
 
@@ -553,6 +556,11 @@ public final class Coordinator {
             }
         } else {
             approvals.revoke(loginID: id)
+        }
+        if awaitingApprovalID == id || queued.contains(id) {
+            commandSink.yield(.remove(id))
+            if awaitingApprovalID == id { awaitingApprovalID = nil }
+            queued.removeAll { $0 == id }
         }
         edit(id) { $0.kind = .custom(command: normalized) }
     }
@@ -634,13 +642,15 @@ public final class Coordinator {
             if runningGcloudID == id { runningGcloudID = nil }
             if runningAzureID == id { runningAzureID = nil }
         case .waitingForApproval(let id):
+            guard let login = login(id) else { break }
             awaitingApprovalID = id
             onFocusLoginsViewRequested?()
-            if let login = login(id) { await notifier.postApprovalNeeded(login: login) }
+            await notifier.postApprovalNeeded(login: login)
         case .waitingForDone(let id):
+            guard let login = login(id) else { break }
             waitingCustomID = id
             onFocusLoginsViewRequested?()
-            if let login = login(id) { await notifier.postCustomDone(login: login) }
+            await notifier.postCustomDone(login: login)
         case .finished:
             batch = nil
             running = nil
@@ -802,7 +812,7 @@ public final class Coordinator {
                 if let phase = request.phases[login.id] {
                     checkedPhaseByExpiry[login.id] = phase
                 }
-                model.apply(result, login: login.id, now: request.now)
+                model.apply(result, login: login.id, now: max(request.now, clock()))
             }
         }
         saveIfChanged()

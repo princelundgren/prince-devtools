@@ -105,13 +105,11 @@ public actor ShellPathResolver: PathResolving {
             inFlight = read
         }
         let directories = await read.value
-        if inFlight == read { inFlight = nil }
-        guard let directories else {
-            cached = Self.fallback
-            return Self.fallback
+        let resolved = directories.map { ResolvedPath(directories: $0, fromShell: true) } ?? Self.fallback
+        if inFlight == read {
+            inFlight = nil
+            cached = resolved
         }
-        let resolved = ResolvedPath(directories: directories, fromShell: true)
-        cached = resolved
         return resolved
     }
 

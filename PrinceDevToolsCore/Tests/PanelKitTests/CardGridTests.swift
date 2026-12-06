@@ -141,4 +141,35 @@ final class CardGridTests: XCTestCase {
         XCTAssertEqual(frames.byTitle["Servers"]?.origin, CGPoint(x: 0, y: 2 * (height + 8)))
         XCTAssertEqual(frames.grid, CGSize(width: 288, height: 3 * height + 16))
     }
+
+    func testALongDetailWrapsToTwoLinesInsideTheCardWidth() throws {
+        func twoCardGrid(cpuDetail: String) -> Frames {
+            let frames = Frames()
+            let grid = CardGrid(spacing: 8) {
+                Self.card("Memory", detail: "Swap 0 bytes", gauge: nil)
+                    .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named("grid")) }) {
+                        frames.byTitle["Memory"] = $0
+                    }
+                Self.card("CPU", detail: cpuDetail, gauge: nil)
+                    .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named("grid")) }) {
+                        frames.byTitle["CPU"] = $0
+                    }
+            }
+            .coordinateSpace(.named("grid"))
+            lay(grid)
+            return frames
+        }
+
+        let shortCPU = try XCTUnwrap(twoCardGrid(cpuDetail: "avg 1 min").byTitle["CPU"])
+        let longFrames = twoCardGrid(cpuDetail: "process-worker-helper ·\u{00A0}98\u{00A0}%")
+        let memory = try XCTUnwrap(longFrames.byTitle["Memory"])
+        let longCPU = try XCTUnwrap(longFrames.byTitle["CPU"])
+        let veryLongCPU = try XCTUnwrap(
+            twoCardGrid(cpuDetail: "process-worker-helper-extended-name-across-three-lines ·\u{00A0}98\u{00A0}%").byTitle["CPU"])
+
+        XCTAssertEqual(longCPU.width, 140)
+        XCTAssertEqual(memory.size, longCPU.size)
+        XCTAssertGreaterThan(longCPU.height, shortCPU.height)
+        XCTAssertLessThanOrEqual(veryLongCPU.height, longCPU.height)
+    }
 }

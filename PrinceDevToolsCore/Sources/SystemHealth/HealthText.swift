@@ -12,13 +12,17 @@ public struct HealthCard: Equatable, Sendable {
     /// left out when the value already is that word (memory) and for a card that is not known yet.
     public let accessibilityLabel: String
 
-    public init(title: String, state: CardState, value: String, detail: String? = nil, gauge: Double? = nil) {
+    public init(
+        title: String, state: CardState, value: String, detail: String? = nil,
+        spokenDetail: String? = nil, gauge: Double? = nil
+    ) {
         self.title = title
         self.state = state
         self.value = value
         self.detail = detail
         self.gauge = gauge
-        self.accessibilityLabel = Self.spokenLabel(title: title, state: state, value: value, detail: detail)
+        self.accessibilityLabel = Self.spokenLabel(
+            title: title, state: state, value: value, detail: spokenDetail ?? detail)
     }
 
     private static func spokenLabel(title: String, state: CardState, value: String, detail: String?) -> String {
@@ -111,9 +115,13 @@ public enum HealthText {
             percent = fullPercent
             minutes = windowMinutes
         }
-        let detail = busyProcess.map { "\($0.name) at \(percentage($0.percentOfCore, locale: locale)) of a core" }
+        let detail = busyProcess.map {
+            let percent = $0.percentOfCore.formatted(.number.precision(.fractionLength(0)).locale(locale))
+            return "\($0.name) ·\u{00A0}\(percent)\u{00A0}%"
+        }
+        let spokenDetail = busyProcess.map { "\($0.name) at \(percentage($0.percentOfCore, locale: locale)) of a core" }
         return HealthCard(title: "CPU", state: state, value: percentage(percent, locale: locale),
-                          detail: detail ?? "avg \(minutes) min")
+                          detail: detail ?? "avg \(minutes) min", spokenDetail: spokenDetail)
     }
 
     private static func diskCard(_ freeBytes: UInt64?, state: CardState, locale: Locale) -> HealthCard {

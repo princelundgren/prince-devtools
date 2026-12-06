@@ -173,8 +173,10 @@ single app must not become overwhelming (owner).
   core for 1 min" (it names the process, so it needs no culprit line). A busy process and the
   whole-machine average are separate causes, so both messages can show, the whole machine first.
   When a busy process turns the CPU card red, the card keeps the whole-machine average as its
-  value and names the process on its second line, "node at 98 % of a core", in place of the
-  window (owner, 2026-11-26), so the card and its VoiceOver label say why it is red.
+  value and names the process on its second line, "node · 98 %", in place of the window
+  (owner, 2026-11-26; shortened 2026-12-05 so the line fits the card, wrapping to two lines for
+  long names while the VoiceOver label and top message keep the full "of a core" wording), so the
+  card and its VoiceOver label say why it is red.
 - **Cards** in a two-column grid, all the same size: each as tall as the tallest, its lines at the
   top (owner, 2026-11-26). Each has a title, a status symbol and one or two lines. States:
   green, red, memory's yellow, **informational** (blue, neither green nor red: a card that

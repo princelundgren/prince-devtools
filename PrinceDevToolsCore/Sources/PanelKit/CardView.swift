@@ -60,7 +60,8 @@ public struct CardView: View {
                 Text(detail)
                     .font(.subheadline)
                     .foregroundStyle(secondaryText)
-                    .lineLimit(1)
+                    .lineLimit(2)
+                    .truncationMode(.middle)
             }
             if let gauge {
                 ProgressView(value: gauge)

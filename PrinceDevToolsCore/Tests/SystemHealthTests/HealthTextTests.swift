@@ -111,7 +111,7 @@ final class HealthTextTests: XCTestCase {
                                       busyProcess: BusyProcess(name: "node", percentOfCore: 98))
         let card = cards(readings, status(cpu: .red))[1]
         XCTAssertEqual(card.value, "12 %")
-        XCTAssertEqual(card.detail, "node at 98 % of a core")
+        XCTAssertEqual(card.detail, "node ·\u{00A0}98\u{00A0}%")
         XCTAssertEqual(card.accessibilityLabel, "CPU, 12 %, node at 98 % of a core, red")
     }
 

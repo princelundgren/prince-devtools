@@ -8,7 +8,8 @@ let package = Package(
         .library(name: "SystemHealth", targets: ["SystemHealth"]),
         .library(name: "PanelKit", targets: ["PanelKit"]),
         .library(name: "LocalServers", targets: ["LocalServers"]),
-        .library(name: "Containers", targets: ["Containers"])
+        .library(name: "Containers", targets: ["Containers"]),
+        .library(name: "CloudLogins", targets: ["CloudLogins"])
     ],
     targets: [
         .target(name: "SystemHealth", swiftSettings: [.swiftLanguageMode(.v6)]),
@@ -18,9 +19,15 @@ let package = Package(
             swiftSettings: [.swiftLanguageMode(.v6)]),
         .target(name: "LocalServers", dependencies: ["SystemHealth"], swiftSettings: [.swiftLanguageMode(.v6)]),
         .target(name: "Containers", swiftSettings: [.swiftLanguageMode(.v6)]),
+        .target(name: "CCloudLoginsSQLite", linkerSettings: [.linkedLibrary("sqlite3")]),
+        .target(
+            name: "CloudLogins",
+            dependencies: ["CCloudLoginsSQLite"],
+            swiftSettings: [.swiftLanguageMode(.v6)]),
         .testTarget(name: "SystemHealthTests", dependencies: ["SystemHealth"]),
         .testTarget(name: "PanelKitTests", dependencies: ["PanelKit"]),
         .testTarget(name: "LocalServersTests", dependencies: ["LocalServers"]),
-        .testTarget(name: "ContainersTests", dependencies: ["Containers"], resources: [.process("Resources")])
+        .testTarget(name: "ContainersTests", dependencies: ["Containers"], resources: [.process("Resources")]),
+        .testTarget(name: "CloudLoginsTests", dependencies: ["CloudLogins"])
     ]
 )

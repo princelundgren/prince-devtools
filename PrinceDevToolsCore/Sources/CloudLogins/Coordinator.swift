@@ -139,6 +139,76 @@ public final class Coordinator {
     public var isChecking: Bool { runningChecks > 0 }
     public var isBatchRunning: Bool { batch != nil }
 
+    /// The Logins view's card for the running batch, or `nil` when the queue is idle.
+    public var batchCard: BatchCard? {
+        batch.map {
+            CloudLogins.batchCard(
+                batch: $0,
+                running: running.flatMap(login),
+                next: queued.lazy.compactMap(login).first,
+                outcomes: outcomes,
+                waitingForDone: waitingCustomID.flatMap(login))
+        }
+    }
+
+    /// Due logins not currently running or queued, in tracked order.
+    public var actionableDueLoginIDs: [UUID] {
+        var active = Set(queued)
+        if let running { active.insert(running) }
+        let leadTime = model.state.settings.notificationLeadTime
+        return model.state.logins
+            .filter { isDue($0, now: now, leadTime: leadTime) && !active.contains($0.id) }
+            .map(\.id)
+    }
+
+    /// The main-panel **Logins** card at the last tick or refresh.
+    public func loginsCard(locale: Locale) -> LoginsCard {
+        CloudLogins.loginsCard(
+            logins: model.state.logins,
+            isLoaded: true,
+            now: now,
+            leadTime: model.state.settings.notificationLeadTime,
+            batch: batch,
+            runningID: running,
+            queuedIDs: queued,
+            failures: lastFailures,
+            locale: locale)
+    }
+
+    /// Messages Cloud Logins contributes to the main panel's `MessageArea`.
+    public func panelMessages(locale: Locale) -> [CloudLoginsMessage] {
+        cloudLoginsMessages(
+            logins: model.state.logins,
+            now: now,
+            leadTime: model.state.settings.notificationLeadTime,
+            runningID: running,
+            queuedIDs: queued,
+            saveFailure: saveFailure,
+            locale: locale)
+    }
+
+    /// Login `id`'s tile at the last tick or refresh, or `nil` for a login not tracked.
+    public func tile(for id: UUID, locale: Locale, calendar: Calendar) -> TilePresentation? {
+        guard let login = login(id) else { return nil }
+        let isAwaitingApproval = awaitingApprovalID == id
+        let activity: TileActivity = (running == id && !isAwaitingApproval)
+            ? .running
+            : queued.contains(id) ? .queued : .idle
+        let facts = TileFacts(
+            activity: activity,
+            failure: lastFailures[id],
+            isAwaitingApproval: isAwaitingApproval,
+            possibleLoginAt: model.possibleLogins[id]?.time,
+            isPossibleLoginFoundOnWake: model.possibleLogins[id]?.isFoundOnWake ?? false)
+        return tilePresentation(
+            for: login,
+            now: now,
+            leadTime: model.state.settings.notificationLeadTime,
+            facts: facts,
+            locale: locale,
+            calendar: calendar)
+    }
+
     public var canCheckNow: Bool {
         !isChecking && !isCLICheckedLoginRunning && isCheckableLoginTracked
     }
@@ -222,7 +292,7 @@ public final class Coordinator {
     private var runningAzureID: UUID?
     private var runningChecks = 0
     private var approvalRevision: UInt64 = 0
-    @ObservationIgnored private var activeCheck: (token: UUID, cli: CheckableCLI, task: Task<LiveCheckOutcome, Never>)?
+    @ObservationIgnored private var activeCheck: (token: UUID, loginID: UUID, cli: CheckableCLI, task: Task<LiveCheckOutcome, Never>)?
     @ObservationIgnored private var checkQueue: [CheckRequest] = []
     @ObservationIgnored private var isRunningCheckLoop = false
     @ObservationIgnored private var loginStartGeneration: [CheckableCLI: UInt64] = [:]
@@ -525,6 +595,9 @@ public final class Coordinator {
 
     public func removeLogin(id: UUID) {
         commandSink.yield(.remove(id))
+        if activeCheck?.loginID == id {
+            activeCheck?.task.cancel()
+        }
         approvals.revoke(loginID: id)
         approvalRevision &+= 1
         model.removeLogin(id: id)
@@ -548,12 +621,24 @@ public final class Coordinator {
         edit(id) { $0.sessionLength = checked }
     }
 
-    /// Updates a custom login's command. Auto-approves only when the login was already approved and
-    /// the new command requires no escaping; otherwise revokes approval so it stays unapproved.
+    /// Sets the session length from the session length field's text, as
+    /// `sessionLength(fieldText:locale:)` reads it. The text the field shows for the stored length
+    /// leaves it exactly as it is.
+    public func setSessionLength(id: UUID, fieldText: String, locale: Locale) throws(SessionLengthRefusal) {
+        let shown = sessionLengthHoursText(login(id)?.sessionLength, locale: locale)
+        guard fieldText.trimmingCharacters(in: .whitespaces) != shown else { return }
+        let length = try sessionLength(fieldText: fieldText, locale: locale)
+        edit(id) { $0.sessionLength = length }
+    }
+
+    /// Updates a custom login's command. Short-circuits when the normalized command is unchanged so
+    /// explicit approvals and active queue entries aren't disrupted. Otherwise auto-approves only
+    /// when the login was already approved and the new command requires no escaping.
     public func setCommand(id: UUID, to command: String?) {
-        guard let existing = login(id), case .custom = existing.kind else { return }
-        let wasApproved = !CloudLogins.needsApproval(existing, approvals: approvals)
+        guard let existing = login(id), case .custom(let existingCommand) = existing.kind else { return }
         let normalized = command.flatMap { $0.isEmpty ? nil : $0 }
+        guard normalized != existingCommand else { return }
+        let wasApproved = !CloudLogins.needsApproval(existing, approvals: approvals)
         if let normalized {
             if shouldAutoApproveEditedCommand(isNewLogin: false, wasApproved: wasApproved, newCommand: normalized) {
                 approvals.approve(loginID: id, command: normalized)
@@ -812,7 +897,7 @@ public final class Coordinator {
                     return .skipped
                 }
             }
-            activeCheck = (token: token, cli: cli, task: task)
+            activeCheck = (token: token, loginID: id, cli: cli, task: task)
             let outcome = await task.value
             if activeCheck?.token == token { activeCheck = nil }
             if outcome != .skipped {
@@ -902,25 +987,6 @@ public final class Coordinator {
                 Task { [notifier] in await notifier.postSaveFailed(reason: reason) }
             }
             saveFailure = reason
-        }
-    }
-}
-
-private struct TrackedConfigNames {
-    var aws: Set<String> = []
-    var databricks: Set<String> = []
-    var gcloud: Set<String> = []
-    var azure: Set<AzureAccount> = []
-
-    init(logins: [Login]) {
-        for login in logins {
-            switch login.kind {
-            case .awsSSOSession(let name): aws.insert(name)
-            case .databricksProfile(let name, _): databricks.insert(name)
-            case .gcloudAccount(let account): gcloud.insert(account)
-            case .azureTenant(let user, let tenant): azure.insert(AzureAccount(user: user, tenant: tenant))
-            case .custom: break
-            }
         }
     }
 }

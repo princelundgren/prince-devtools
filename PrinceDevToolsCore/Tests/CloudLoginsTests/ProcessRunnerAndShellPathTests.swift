@@ -163,6 +163,63 @@ struct ProcessRunnerAndShellPathTests {
         }
     }
 
+    @Test func posixRunnerTimeoutTerminatesBackgroundGrandchildProcess() async {
+        let runner = PosixProcessRunner()
+        let pidFile = FileManager.default.temporaryDirectory
+            .appendingPathComponent("pdt-grandchild-\(UUID().uuidString).pid")
+        let tmpPidFile = pidFile.appendingPathExtension("tmp")
+        defer {
+            try? FileManager.default.removeItem(at: pidFile)
+            try? FileManager.default.removeItem(at: tmpPidFile)
+        }
+
+        let task = Task {
+            await runner.run(
+                executable: URL(fileURLWithPath: "/bin/sh"),
+                arguments: ["-c", "/bin/sleep 30 & echo $! > \"$1.tmp\" && mv \"$1.tmp\" \"$1\"; wait", "sh", pidFile.path],
+                environment: [:],
+                timeout: .milliseconds(500))
+        }
+
+        var grandchildPID: pid_t?
+        var terminated = false
+        defer {
+            if !terminated, let pid = grandchildPID {
+                _ = Darwin.kill(pid, SIGKILL)
+            }
+        }
+        for _ in 0..<100 {
+            if let text = try? String(contentsOf: pidFile, encoding: .utf8)
+                .trimmingCharacters(in: .whitespacesAndNewlines),
+               let parsed = pid_t(text), parsed > 0
+            {
+                grandchildPID = parsed
+                break
+            }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+
+        let outcome = await task.value
+        if case .timedOut = outcome {
+            // Expected
+        } else {
+            Issue.record("Expected .timedOut, got \(outcome)")
+        }
+        guard let pid = grandchildPID else {
+            Issue.record("Grandchild PID file was never written")
+            return
+        }
+        // Poll briefly for the OS to reap the SIGTERM'd grandchild process in the process group.
+        for _ in 0..<50 {
+            if Darwin.kill(pid, 0) != 0 && errno == ESRCH {
+                terminated = true
+                break
+            }
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(terminated)
+    }
+
     @Test func shellPathRejectsNonAllowlistedShells() async {
         let runner = MockProcessRunner { _ in .exited(code: 0, output: "") }
         let fakeZsh = ShellPathResolver(

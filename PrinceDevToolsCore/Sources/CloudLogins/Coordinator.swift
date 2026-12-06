@@ -341,7 +341,9 @@ public final class Coordinator {
             let due = model.takeExpiryNotifications(now: tickTime, calendar: calendar)
             saveIfChanged()
             await check(checkIDs, now: tickTime, bypassCooldown: false, forcePathRetry: false)
-            let notified = due.compactMap(login).filter { !isStillValid($0, now: tickTime) }
+            let notified = due.compactMap(login).filter {
+                isDue($0, now: tickTime, leadTime: leadTime) && !isStillValid($0, now: tickTime)
+            }
             if !notified.isEmpty {
                 await notifier.postExpiryNotification(logins: notified)
             }
@@ -880,15 +882,6 @@ private struct TrackedConfigNames {
             case .azureTenant(let user, let tenant): azure.insert(AzureAccount(user: user, tenant: tenant))
             case .custom: break
             }
-        }
-    }
-}
-
-private extension LoginKind {
-    var isCheckable: Bool {
-        switch self {
-        case .databricksProfile(_, accountLevel: false), .gcloudAccount, .azureTenant: true
-        case .databricksProfile, .awsSSOSession, .custom: false
         }
     }
 }

@@ -155,8 +155,8 @@ public actor ShellPathResolver: PathResolving {
         case .timedOut, .cancelled, .launchFailed:
             return nil
         }
-        guard let start = output.range(of: startMarker),
-              let end = output.range(of: endMarker, range: start.upperBound..<output.endIndex)
+        guard let end = output.range(of: endMarker, options: .backwards),
+              let start = output.range(of: startMarker, options: .backwards, range: output.startIndex..<end.lowerBound)
         else { return nil }
         let directories = output[start.upperBound..<end.lowerBound]
             .split(separator: ":", omittingEmptySubsequences: true)

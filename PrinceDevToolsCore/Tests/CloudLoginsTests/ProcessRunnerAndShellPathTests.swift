@@ -216,6 +216,28 @@ struct ProcessRunnerAndShellPathTests {
         #expect(retried.directories.map(\.path) == ["/usr/bin"])
         #expect(await runner.recordedCalls().count == 2)
     }
+
+    @Test func shellPathHandlesXtraceEchoedCommand() async {
+        let runner = MockProcessRunner { call in
+            let script = call.arguments.last ?? ""
+            guard let startRange = script.range(of: "__PDT_PATH_"),
+                  let startEnd = script.range(of: "__", range: startRange.upperBound..<script.endIndex),
+                  let endRange = script.range(of: "__PDT_END_"),
+                  let endEnd = script.range(of: "__", range: endRange.upperBound..<script.endIndex)
+            else { return .exited(code: 1, output: "") }
+            let startMarker = String(script[startRange.lowerBound..<startEnd.upperBound])
+            let endMarker = String(script[endRange.lowerBound..<endEnd.upperBound])
+            // Simulate `set -x` echoing the printf command before its actual output.
+            let xtrace = "+ printf '\\n\(startMarker)%s\(endMarker)\\n' /usr/bin:/bin\n\(startMarker)/usr/bin:/bin\(endMarker)\n"
+            return .exited(code: 0, output: xtrace)
+        }
+        let resolver = ShellPathResolver(
+            runner: runner, shell: URL(fileURLWithPath: "/bin/zsh"), environment: [:],
+            directoryCheck: { _ in true })
+        let resolved = await resolver.resolvePath()
+        #expect(resolved.fromShell)
+        #expect(resolved.directories.map(\.path) == ["/usr/bin", "/bin"])
+    }
 }
 
 private final class LockedCounter: @unchecked Sendable {

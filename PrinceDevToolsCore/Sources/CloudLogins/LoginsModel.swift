@@ -99,12 +99,12 @@ public struct LoginsModel: Equatable, Sendable {
 
     /// The Databricks workspace, gcloud and Azure logins among `ids`, in the order of `ids`.
     public func checkedLogins(among ids: [UUID]) -> [Login] {
-        trackedLogins(ids).filter(isCheckable)
+        trackedLogins(ids).filter { $0.kind.isCheckable }
     }
 
     /// Every tracked Databricks workspace, gcloud and Azure login, for **Check Now**.
     public func checkNowTargets() -> [Login] {
-        state.logins.filter(isCheckable)
+        state.logins.filter { $0.kind.isCheckable }
     }
 
     /// The logins due at `now`, in stored order.
@@ -164,6 +164,7 @@ public struct LoginsModel: Equatable, Sendable {
         guard let idx = index(of: id) else { return }
         state.logins[idx].invalidatedAt = now.wholeSeconds
         state.logins[idx].invalidationReason = reason
+        possibleLogins[id] = nil
     }
 
     private func index(of id: UUID) -> Int? {
@@ -180,9 +181,11 @@ private func ordered<Item: Identifiable>(_ items: [Item], by ids: [UUID]) -> [It
     return items.sorted { rank[$0.id, default: .max] < rank[$1.id, default: .max] }
 }
 
-private func isCheckable(_ login: Login) -> Bool {
-    switch login.kind {
-    case .databricksProfile(_, accountLevel: false), .gcloudAccount, .azureTenant: true
-    case .databricksProfile, .awsSSOSession, .custom: false
+extension LoginKind {
+    var isCheckable: Bool {
+        switch self {
+        case .databricksProfile(_, accountLevel: false), .gcloudAccount, .azureTenant: true
+        case .databricksProfile, .awsSSOSession, .custom: false
+        }
     }
 }

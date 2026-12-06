@@ -95,8 +95,9 @@ public final class DirectoryWatcher {
     private func handle(rootChanged: Bool, events: [(path: String, flags: FSEventStreamEventFlags)]) {
         if rootChanged {
             DispatchQueue.main.async { [weak self] in
-                self?.stop()
-                self?.start()
+                guard let self, self.stream != nil else { return }
+                self.stop()
+                self.start()
             }
         }
         if rootChanged || events.contains(where: { isRelevant(path: $0.path, flags: $0.flags) }) {

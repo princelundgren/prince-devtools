@@ -81,8 +81,10 @@ public actor DatabricksChecker {
         }
         let now = clock()
         if !bypassCooldown {
-            let storedAnswer = lastAnswerAt.flatMap { $0 <= now ? $0 : nil }
-            if let last = [lastCheck[profile], storedAnswer].compactMap({ $0 }).max(),
+            if let last = [lastCheck[profile], lastAnswerAt]
+                .compactMap({ $0 })
+                .filter({ $0 <= now })
+                .max(),
                now.timeIntervalSince(last) < minInterval
             {
                 return .skipped
@@ -160,8 +162,10 @@ public actor GcloudChecker {
         }
         let now = clock()
         if !bypassCooldown {
-            let storedAnswer = lastAnswerAt.flatMap { $0 <= now ? $0 : nil }
-            if let last = [lastCheck[account], storedAnswer].compactMap({ $0 }).max(),
+            if let last = [lastCheck[account], lastAnswerAt]
+                .compactMap({ $0 })
+                .filter({ $0 <= now })
+                .max(),
                now.timeIntervalSince(last) < minInterval
             {
                 return .skipped
@@ -248,8 +252,10 @@ public actor AzureChecker {
         else { return .skipped }
         let now = clock()
         if !bypassCooldown {
-            let storedAnswer = lastAnswerAt.flatMap { $0 <= now ? $0 : nil }
-            if let last = [lastCheck[account], storedAnswer].compactMap({ $0 }).max(),
+            if let last = [lastCheck[account], lastAnswerAt]
+                .compactMap({ $0 })
+                .filter({ $0 <= now })
+                .max(),
                now.timeIntervalSince(last) < minInterval
             {
                 return .skipped

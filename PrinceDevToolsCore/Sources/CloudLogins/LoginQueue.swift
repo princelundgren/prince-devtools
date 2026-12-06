@@ -162,8 +162,10 @@ public actor LoginQueue {
         cancelRunning()
     }
 
-    /// Removes login `id` from the queue, or cancels it if currently running (moving on to the next).
+    /// Removes login `id` from the queue, clears its cached output, or cancels it if currently
+    /// running (moving on to the next).
     public func remove(id: UUID) {
+        outputs[id] = nil
         let before = pending.count
         pending.removeAll { $0.login.id == id }
         if pending.count != before { emitQueued() }
@@ -237,6 +239,7 @@ public actor LoginQueue {
         command: LoginCommand,
         timeout: TimeInterval
     ) async -> QueueEvent {
+        if Task.isCancelled { return .failed(id: id, reason: .cancelled) }
         let path = await pathResolver.resolvePath()
         if Task.isCancelled { return .failed(id: id, reason: .cancelled) }
         guard let executable = path.locate(command.executable) else {

@@ -443,15 +443,36 @@ struct CoordinatorAndNotificationsTests {
         #expect(!isInvalidated(coordinator.model.state.logins[0]))
     }
 
-    @Test func sameSecondNewLoginClearsInvalidation() {
+    @Test func sameSecondNewLoginClearsInvalidationAndLogoutClearsPossibleLogin() {
         let now = Date(timeIntervalSince1970: 1_700_000_000.2)
         var model = LoginsModel(state: CloudLoginsState(logins: [
             Login(displayName: "Dev", kind: .awsSSOSession(name: "dev"), sessionLength: 3600)
         ]))
         let id = model.state.logins[0].id
+        model.apply(AWSCacheObservation.possibleLogin(at: now), login: id, now: now)
+        #expect(model.possibleLogins[id] != nil)
         model.apply(AWSCacheObservation.loggedOut, login: id, now: now)
         #expect(isInvalidated(model.state.logins[0]))
+        #expect(model.possibleLogins[id] == nil)
         model.apply(QueueEvent.succeeded(id: id, at: now.addingTimeInterval(0.3)))
         #expect(!isInvalidated(model.state.logins[0]))
+    }
+
+    @Test func formatsHelpers() {
+        let locale = Locale(identifier: "en_US")
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(secondsFromGMT: 0)!
+        let now = cal.date(from: DateComponents(year: 2026, month: 12, day: 6, hour: 14, minute: 30))!
+        let earlier = cal.date(from: DateComponents(year: 2026, month: 11, day: 17, hour: 9, minute: 15))!
+
+        #expect(timeLeftText(45, locale: locale) == "<1m")
+        #expect(spokenTimeLeftText(45, locale: locale) == "less than a minute")
+        #expect(spokenTimeLeftText(3720, locale: locale) == "1 hour, 2 minutes")
+        #expect(batchProgressText(BatchProgress(position: 2, total: 5)) == "2 of 5")
+        #expect(dayAndTimeAfterAVerbText(earlier, locale: locale, calendar: cal).hasPrefix("on "))
+        #expect(liveCheckText(LiveCheckRecord(at: now, result: .valid), now: now, locale: locale, calendar: cal)
+            .hasSuffix(" · valid"))
+        #expect(liveCheckText(LiveCheckRecord(at: earlier, result: .couldntCheck), now: now, locale: locale, calendar: cal)
+            .hasSuffix(" · couldn't check"))
     }
 }

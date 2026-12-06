@@ -261,4 +261,44 @@ struct LiveChecksAndQueueTests {
         #expect(events2.contains(.failed(id: custom2.id, reason: .cancelled)))
         #expect(!events2.contains(.started(id: custom3.id, position: 2, total: 2)))
     }
+
+    @MainActor
+    @Test func directoryWatcherFiltersFileNamesRestartsOnRootChangeAndStops() async throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("pdt-watch-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        var changes = 0
+        let watcher = DirectoryWatcher(directory: dir, fileNames: ["target.json"]) {
+            changes += 1
+        }
+        defer { watcher.stop() }
+
+        // Allow FSEvents stream to register before writing.
+        try await Task.sleep(for: .milliseconds(200))
+        try "ignored".write(to: dir.appendingPathComponent("other.json"), atomically: true, encoding: .utf8)
+        try "hit".write(to: dir.appendingPathComponent("target.json"), atomically: true, encoding: .utf8)
+
+        for _ in 0..<40 where changes == 0 {
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        #expect(changes >= 1)
+
+        // Root-change (remove & recreate directory) triggers callback and restarts stream.
+        let beforeRoot = changes
+        try FileManager.default.removeItem(at: dir)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        for _ in 0..<40 where changes == beforeRoot {
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        #expect(changes > beforeRoot)
+
+        // After stop(), no further callbacks arrive.
+        watcher.stop()
+        let afterStop = changes
+        try "after-stop".write(to: dir.appendingPathComponent("target.json"), atomically: true, encoding: .utf8)
+        try await Task.sleep(for: .milliseconds(1300))
+        #expect(changes == afterStop)
+    }
 }

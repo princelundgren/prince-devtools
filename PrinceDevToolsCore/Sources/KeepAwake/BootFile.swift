@@ -15,17 +15,32 @@ public struct BootFile: Sendable {
         self.directory = directory
     }
 
-    /// `.missing` when no file exists, `.unreadable` when it can't be read or isn't a UUID.
+    /// `.missing` when no file exists, `.unreadable` when it can't be read, is a symlink, is owned
+    /// by another user, or isn't a UUID.
     public func read() -> StoredBoot {
-        let contents: Data
-        do {
-            contents = try Data(contentsOf: file)
-        } catch CocoaError.fileReadNoSuchFile {
-            return .missing
-        } catch {
-            return .unreadable
-        }
-        let text = String(decoding: contents, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        let dirFD = open(directory.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW)
+        guard dirFD >= 0 else { return errno == ENOENT ? .missing : .unreadable }
+        defer { close(dirFD) }
+        var dirStat = stat()
+        guard fstat(dirFD, &dirStat) == 0,
+              (dirStat.st_mode & S_IFMT) == S_IFDIR,
+              dirStat.st_uid == geteuid()
+        else { return .unreadable }
+
+        let fileFD = openat(dirFD, "keepawake-boot-session", O_RDONLY | O_NOFOLLOW)
+        guard fileFD >= 0 else { return errno == ENOENT ? .missing : .unreadable }
+        defer { close(fileFD) }
+        var fileStat = stat()
+        guard fstat(fileFD, &fileStat) == 0,
+              (fileStat.st_mode & S_IFMT) == S_IFREG,
+              fileStat.st_uid == geteuid(),
+              fileStat.st_size <= 128
+        else { return .unreadable }
+
+        var buffer = [UInt8](repeating: 0, count: Int(fileStat.st_size))
+        let count = buffer.withUnsafeMutableBytes { Darwin.read(fileFD, $0.baseAddress, $0.count) }
+        guard count >= 0 else { return .unreadable }
+        let text = String(decoding: buffer.prefix(count), as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
         return UUID(uuidString: text).map(StoredBoot.session) ?? .unreadable
     }
 

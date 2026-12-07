@@ -74,6 +74,10 @@ public struct Controller: Sendable {
             commands = [.save]
         }
         outstandingHelperCalls += commands.count { [.keepAwake, .allowSleep, .reguard].contains($0) }
+        if state.reregisterPending && !state.flagOn && outstandingHelperCalls == 0 {
+            state.reregisterPending = false
+            commands.append(.reregisterHelper)
+        }
         if state != stateBefore || preferences != preferencesBefore {
             commands.append(.save)
         }
@@ -100,10 +104,6 @@ public struct Controller: Sendable {
         commands += catchUp(info.readings, now: now, calendar: calendar)
         if info.buildChanged && helper != .notRegistered {
             state.reregisterPending = true
-        }
-        if state.reregisterPending && !state.flagOn {
-            state.reregisterPending = false
-            commands.append(.reregisterHelper)
         }
         return commands + [.armTimer(state.timerEnd), .armBoundary(nextBoundary(after: now, calendar: calendar))]
     }
@@ -167,7 +167,7 @@ public struct Controller: Sendable {
     /// off; the app's next flag read adopts the flag that is still on.
     private mutating func helperFailed() -> [Command] {
         var commands: [Command] = []
-        if state.flagOn {
+        if outstandingHelperCalls == 0, state.flagOn {
             commands = state.origin == .adopted ? release() : markOff()
         }
         return commands + [.notify(.couldNotChange)]
@@ -180,9 +180,9 @@ public struct Controller: Sendable {
         return release() + [.notify(.couldNotChange)]
     }
 
-    /// Unregistering ends the helper, so a run that is on waits for its switch-off.
+    /// Unregistering ends the helper, so a run that is on or has an in-flight call waits.
     private mutating func helperOutdated() -> [Command] {
-        guard !state.flagOn else {
+        guard !state.flagOn && outstandingHelperCalls == 0 else {
             state.reregisterPending = true
             return []
         }
@@ -207,7 +207,8 @@ public struct Controller: Sendable {
         if state.origin == .manual || state.origin == .manualWithTimer {
             state.origin = manualOrigin
         }
-        return [.armTimer(end)]
+        let guardCommands = state.guarded ? [] : guardRun(readings.power, sending: .reguard)
+        return guardCommands + [.armTimer(end)]
     }
 
     private mutating func powerRead(_ power: PowerSnapshot, now: Date, calendar: Calendar) -> [Command] {
@@ -451,10 +452,6 @@ public struct Controller: Sendable {
         var commands = release()
         if hadTimer {
             commands.append(.armTimer(nil))
-        }
-        if state.reregisterPending {
-            state.reregisterPending = false
-            commands.append(.reregisterHelper)
         }
         if state.updateWaiting {
             state.updateWaiting = false

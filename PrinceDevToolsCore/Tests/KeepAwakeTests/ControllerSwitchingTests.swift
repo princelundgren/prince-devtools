@@ -300,8 +300,11 @@ final class ControllerSwitchingTests: XCTestCase {
         let launched = on.send(launch(flagOn: true, buildChanged: true, lastBootSession: bootA))
         XCTAssertFalse(launched.contains(.reregisterHelper))
         XCTAssertTrue(on.state.reregisterPending)
+        _ = on.send(.helperReplied(ok: true))
 
-        XCTAssertTrue(on.send(.tapped(readings(charger))).contains(.reregisterHelper))
+        XCTAssertFalse(on.send(.tapped(readings(charger))).contains(.reregisterHelper))
+        XCTAssertTrue(on.state.reregisterPending)
+        XCTAssertTrue(on.send(.helperReplied(ok: true)).contains(.reregisterHelper))
         XCTAssertFalse(on.state.reregisterPending)
     }
 

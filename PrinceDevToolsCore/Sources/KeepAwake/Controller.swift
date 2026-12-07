@@ -176,7 +176,7 @@ public struct Controller: Sendable {
     /// Keeps the run on, with its origin and timer, since the flag still reads 1; only the guard
     /// and the rules that need it end.
     private mutating func guardLost() -> [Command] {
-        guard isProtected else { return [] }
+        guard outstandingHelperCalls == 0, isProtected else { return [] }
         return release() + [.notify(.couldNotChange)]
     }
 
@@ -206,6 +206,16 @@ public struct Controller: Sendable {
         state.powerOff?.timerEnd = end
         if state.origin == .manual || state.origin == .manualWithTimer {
             state.origin = manualOrigin
+        }
+        if !state.guarded,
+           let reason = AutoOff.reasonToStop(
+               power: readings.power,
+               lowPowerModeCameOn: false,
+               floor: preferences.floor,
+               lowPowerModeRule: preferences.lowPowerModeRule
+           )
+        {
+            return autoOff(reason, now: now, calendar: calendar)
         }
         let guardCommands = state.guarded ? [] : guardRun(readings.power, sending: .reguard)
         return guardCommands + [.armTimer(end)]

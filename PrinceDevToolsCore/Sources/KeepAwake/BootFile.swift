@@ -27,7 +27,7 @@ public struct BootFile: Sendable {
               dirStat.st_uid == geteuid()
         else { return .unreadable }
 
-        let fileFD = openat(dirFD, "keepawake-boot-session", O_RDONLY | O_NOFOLLOW)
+        let fileFD = openat(dirFD, "keepawake-boot-session", O_RDONLY | O_NOFOLLOW | O_NONBLOCK)
         guard fileFD >= 0 else { return errno == ENOENT ? .missing : .unreadable }
         defer { close(fileFD) }
         var fileStat = stat()

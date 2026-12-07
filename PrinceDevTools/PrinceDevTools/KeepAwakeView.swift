@@ -17,8 +17,10 @@ struct KeepAwakeView: View {
             now: keepAwake.now,
             calendar: .autoupdatingCurrent,
             locale: .current)
-        let needsRegistration = controller.isOn && !controller.isProtected && controller.helper == .notRegistered
-        let needsApproval = controller.helper == .requiresApproval || (controller.isOn && !controller.isProtected && !needsRegistration)
+        let needsRegistration = !keepAwake.changeFailed
+            && controller.isOn && !controller.isProtected && controller.helper == .notRegistered
+        let needsApproval = !keepAwake.changeFailed
+            && (controller.helper == .requiresApproval || (controller.isOn && !controller.isProtected && !needsRegistration))
 
         VStack(spacing: 12) {
             ListHeader(title: KeepAwakeCard.title, back: keepAwake.hideView)

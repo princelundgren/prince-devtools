@@ -189,6 +189,7 @@ final class KeepAwakeMonitor {
     // MARK: - Event loop
 
     private func send(_ event: Event) {
+        if isPanelShown { now = Date() }
         pendingEvents.append(event)
         guard !isHandling else { return }
         isHandling = true

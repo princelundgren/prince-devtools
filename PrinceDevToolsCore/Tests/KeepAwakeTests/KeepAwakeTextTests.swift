@@ -97,17 +97,27 @@ final class KeepAwakeTextTests: XCTestCase {
         XCTAssertFalse(interruptCommands.contains(.reguard))
     }
 
-    func testBootFileStoreRejectsSymlinkDirectory() throws {
-        let root = FileManager.default.temporaryDirectory.appending(path: "BootFileSymlink-\(UUID().uuidString)", directoryHint: .isDirectory)
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
-        defer { try? FileManager.default.removeItem(at: root) }
+    func testUnguardedAwakeWithUnregisteredHelperRaisesRegisterHelperAlert() {
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        let state = ControllerState(flagOn: true, guarded: false, origin: .adopted)
+        let controller = Controller(state: state, preferences: Preferences(), helper: .notRegistered)
 
-        let target = root.appending(path: "target", directoryHint: .isDirectory)
-        try FileManager.default.createDirectory(at: target, withIntermediateDirectories: false)
-        let link = root.appending(path: "link", directoryHint: .isDirectory)
-        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: target)
+        let card = KeepAwakeText.card(controller: controller, changeFailed: false, now: now, calendar: calendar)
+        XCTAssertEqual(card.detail, "Helper not registered")
+        XCTAssertEqual(KeepAwakeText.alert(controller: controller, changeFailed: false), .registerHelper(isOn: true))
+    }
 
-        let bootFile = BootFile(directory: link)
-        XCTAssertThrowsError(try bootFile.store(UUID()))
+    func testNotifyOnlyScheduleDoesNotShowAutoOnCopy() {
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        let window = ScheduleWindow(
+            start: TimeOfDay(hour: 9, minute: 0),
+            end: TimeOfDay(hour: 18, minute: 0),
+            weekdays: [1, 2, 3, 4, 5, 6, 7],
+            mode: .notify)
+        let controller = Controller(state: ControllerState(), preferences: Preferences(schedule: window), helper: .enabled)
+
+        let card = KeepAwakeText.card(controller: controller, changeFailed: false, now: now, calendar: calendar)
+        XCTAssertNil(card.detail)
+        XCTAssertEqual(KeepAwakeText.statusLine(controller: controller, changeFailed: false, now: now, calendar: calendar), "Off")
     }
 }

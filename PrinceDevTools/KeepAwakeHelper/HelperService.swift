@@ -77,7 +77,9 @@ final class HelperService: @unchecked Sendable {
             if !sleepAllowed {
                 helperLog.error("Couldn't allow sleep for connection \(id)")
             }
-            _ = book.release(id)
+            if sleepAllowed || SleepFlagReader.read() == false {
+                _ = book.release(id)
+            }
             reply(sleepAllowed)
             armIdleExit()
         }

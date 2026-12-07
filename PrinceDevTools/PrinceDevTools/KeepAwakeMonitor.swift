@@ -45,7 +45,11 @@ final class KeepAwakeMonitor {
     init() {
         controller = Controller(state: store.state, preferences: store.preferences, helper: helper.status)
         helper.onReply = { [weak self] call, ok in self?.helperReplied(call, ok: ok) }
-        helper.onInterruption = { [weak self] in self?.send(.helperInterrupted) }
+        helper.onInterruption = { [weak self] in
+            self?.refreshHelperStatus()
+            self?.readFlag()
+            self?.send(.helperInterrupted)
+        }
         helper.onVersionMismatch = { [weak self] in self?.send(.helperOutdated) }
         helper.onStatusChange = { [weak self] status in self?.send(.helper(status)) }
         timers.onBatteryCheck = { [weak self] in self?.batteryCheckDue() }
@@ -93,6 +97,10 @@ final class KeepAwakeMonitor {
 
     func updatePreferences(_ preferences: Preferences) {
         send(.preferencesChanged(preferences))
+    }
+
+    func registerHelper() {
+        helper.register()
     }
 
     func openLoginItems() {

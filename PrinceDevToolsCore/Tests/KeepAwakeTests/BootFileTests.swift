@@ -52,4 +52,13 @@ final class BootFileTests: XCTestCase {
 
         XCTAssertEqual(try mode(of: bootFile.directory), 0o700)
     }
+
+    func testStoreRefusesSymlinkDirectory() throws {
+        let target = root.appending(path: "Target", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: target, withIntermediateDirectories: false)
+        try FileManager.default.createSymbolicLink(at: bootFile.directory, withDestinationURL: target)
+
+        XCTAssertThrowsError(try bootFile.store(UUID()))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: target.appending(path: "keepawake-boot-session").path))
+    }
 }

@@ -17,7 +17,8 @@ struct KeepAwakeView: View {
             now: keepAwake.now,
             calendar: .autoupdatingCurrent,
             locale: .current)
-        let needsApproval = controller.helper == .requiresApproval || (controller.isOn && !controller.isProtected)
+        let needsRegistration = controller.isOn && !controller.isProtected && controller.helper == .notRegistered
+        let needsApproval = controller.helper == .requiresApproval || (controller.isOn && !controller.isProtected && !needsRegistration)
 
         VStack(spacing: 12) {
             ListHeader(title: KeepAwakeCard.title, back: keepAwake.hideView)
@@ -43,7 +44,18 @@ struct KeepAwakeView: View {
             .accessibilityLabel(keepAwake.isOn ? "Keep Awake is On" : "Keep Awake is Off")
             .accessibilityHint(keepAwake.isOn ? "Turns Keep Awake off" : "Turns Keep Awake on")
 
-            if needsApproval {
+            if needsRegistration {
+                Button(action: keepAwake.registerHelper) {
+                    Text(statusText)
+                        .font(.subheadline)
+                        .foregroundStyle(PanelColor.link)
+                        .lineLimit(1)
+                }
+                .buttonStyle(.plain)
+                .pointerStyle(.link)
+                .frame(height: 20)
+                .accessibilityHint("Registers the Keep Awake helper")
+            } else if needsApproval {
                 Button(action: keepAwake.openLoginItems) {
                     Text(statusText)
                         .font(.subheadline)

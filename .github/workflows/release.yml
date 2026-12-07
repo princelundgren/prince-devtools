@@ -184,7 +184,7 @@ jobs:
             echo "::error::KeepAwakeHelper team does not match APPLE_TEAM_ID"
             exit 1
           fi
-          helper_entitlements="$(codesign -d --entitlements - "$helper" 2>/dev/null)"
+          helper_entitlements="$(codesign -d --entitlements - --xml "$helper" 2>/dev/null)"
           if [[ -n "$helper_entitlements" ]]; then
             echo "::error::KeepAwakeHelper carries entitlements"
             exit 1

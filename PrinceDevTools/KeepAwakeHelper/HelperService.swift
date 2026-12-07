@@ -10,6 +10,7 @@ final class HelperService: @unchecked Sendable {
 
     private let queue = DispatchQueue(label: "com.princelundgren.princedevtools.keepawake.helper")
     private var book = GuardBook()
+    private var activeConnections: Set<Int> = []
     private var lastConnectionID = 0
     private var pendingIdleExit: DispatchWorkItem?
 
@@ -38,6 +39,7 @@ final class HelperService: @unchecked Sendable {
     func makeConnectionID() -> Int {
         queue.sync {
             lastConnectionID += 1
+            activeConnections.insert(lastConnectionID)
             return lastConnectionID
         }
     }
@@ -53,6 +55,11 @@ final class HelperService: @unchecked Sendable {
     /// `KeepAwakeHelperProtocol.keepAwake` for connection `id`.
     func keepAwake(connection id: Int, reply: @escaping @Sendable (Bool) -> Void) {
         queue.async { [self] in
+            guard activeConnections.contains(id) else {
+                reply(false)
+                armIdleExit()
+                return
+            }
             cancelIdleExit()
             let flagBefore = SleepFlagReader.read()
             let flagSet = flagBefore == true || SleepFlag.set(disableSleep: true)
@@ -89,6 +96,7 @@ final class HelperService: @unchecked Sendable {
     /// restored.
     func connectionEnded(_ id: Int) {
         queue.async { [self] in
+            activeConnections.remove(id)
             if book.release(id) {
                 helperLog.notice("The last guarding connection ended; restoring sleep")
                 restoreSleep()

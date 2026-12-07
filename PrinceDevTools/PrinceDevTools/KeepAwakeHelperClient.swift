@@ -35,6 +35,7 @@ final class KeepAwakeHelperClient {
     /// Tells the current connection's handlers from those of one already replaced.
     private var connectionNumber = 0
     private var versionConfirmed = false
+    private var retriedTicketNumber: Int?
     private var isReregistering = false
     private var reregisterTask: Task<Void, Never>?
 
@@ -184,9 +185,12 @@ final class KeepAwakeHelperClient {
     private func proxy(on connection: NSXPCConnection, for ticket: Ticket) -> KeepAwakeHelperProtocol? {
         // Explicit @Sendable closure prevents Swift 6 main-actor isolation traps when XPC invokes
         // the error handler on its internal queue (e.g. after Login Items approval is revoked).
+        let number = connectionNumber
         let proxy = connection.remoteObjectProxyWithErrorHandler { @Sendable [weak self] error in
             keepAwakeLog.error("The Keep Awake helper didn't reply: \(error, privacy: .public)")
-            Self.onMain { self?.finish(ticket, ok: false) }
+            let nsError = error as NSError
+            let isInterrupted = nsError.domain == NSCocoaErrorDomain && nsError.code == NSXPCConnectionInterrupted
+            Self.onMain { self?.handleProxyError(for: ticket, connection: number, isInterrupted: isInterrupted) }
         }
         guard let helper = proxy as? KeepAwakeHelperProtocol else {
             keepAwakeLog.fault("The Keep Awake helper's proxy doesn't conform to KeepAwakeHelperProtocol")
@@ -196,10 +200,26 @@ final class KeepAwakeHelperClient {
         return helper
     }
 
+    /// Retries a ticket once if the helper exited on its idle timer right as the call was sent.
+    private func handleProxyError(for ticket: Ticket, connection number: Int, isInterrupted: Bool) {
+        if isInterrupted,
+           retriedTicketNumber != ticket.number,
+           let connection, number == connectionNumber {
+            retriedTicketNumber = ticket.number
+            versionConfirmed = false
+            confirmVersion(on: connection, before: ticket)
+            return
+        }
+        finish(ticket, ok: false)
+    }
+
     /// Ends `ticket` once, whichever of its reply and its error handler comes first, then starts
     /// the next call.
     private func finish(_ ticket: Ticket, ok: Bool) {
         guard calls.complete(ticket) else { return }
+        if retriedTicketNumber == ticket.number {
+            retriedTicketNumber = nil
+        }
         let next = calls.running
         onReply(ticket.call, ok)
         if let next {

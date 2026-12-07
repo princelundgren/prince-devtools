@@ -22,7 +22,7 @@ public struct KeepAwakeCard: Equatable, Sendable {
 /// An actionable Keep Awake alert for the panel's message area and menu bar attention icon.
 /// Staying awake intentionally returns `nil` — only issues needing user action raise an alert.
 public enum KeepAwakeAlert: Equatable, Sendable {
-    case registerHelper(isOn: Bool)
+    case registerHelper
     case approveHelper(isOn: Bool)
     case changeFailed
 }
@@ -129,7 +129,7 @@ public enum KeepAwakeText {
         }
         if controller.isOn && !controller.isProtected {
             return controller.helper == .notRegistered
-                ? .registerHelper(isOn: true)
+                ? .registerHelper
                 : .approveHelper(isOn: true)
         }
         if controller.helper == .requiresApproval {

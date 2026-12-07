@@ -9,14 +9,16 @@ Everything in this repository is public: code, docs, commit messages, issues and
 - **Privacy is a product feature.** No telemetry, analytics, crash reporting or SDK that collects
   any of them. The app carries only `com.apple.security.automation.apple-events` (for Cloud
   Logins' custom Terminal commands).
-- **Subprocesses only in `CloudLogins`.** System Health, LocalServers and Containers read the
-  kernel through its APIs and container runtimes through their Docker Engine API sockets, and open
-  other apps only through `NSWorkspace`. `CloudLogins` runs the cloud CLIs directly by executable
-  and argument list (never through a shell string) for user-initiated logins and event-triggered
-  validity checks, plus a fixed login-shell invocation (`zsh`/`bash`, with a 5 s timeout, cached
-  once it succeeds) on the first CLI invocation to resolve `PATH`, and sends user-approved Custom
-  commands to Terminal (by bundle identifier) as a `do script` Apple event, never as AppleScript
-  source.
+- **Subprocesses only in `CloudLogins` and `KeepAwakeHelper`.** System Health, LocalServers and
+  Containers read the kernel through its APIs and container runtimes through their Docker Engine API
+  sockets, and open other apps only through `NSWorkspace`. `CloudLogins` runs the cloud CLIs
+  directly by executable and argument list (never through a shell string) for user-initiated logins
+  and event-triggered validity checks, plus a fixed login-shell invocation (`zsh`/`bash`, with a
+  5 s timeout, cached once it succeeds) on the first CLI invocation to resolve `PATH`, and sends
+  user-approved Custom commands to Terminal (by bundle identifier) as a `do script` Apple event,
+  never as AppleScript source. `KeepAwakeHelper` (an `SMAppService.daemon` registered only on user
+  action) runs `/usr/bin/pmset` directly by executable and argument list (`-a disablesleep 0|1`),
+  never through a shell string.
 - **Changes land through a pull request**, with signed commits.
 - **CI runs on the maintainer's self-hosted pool `prince-devtools-macos`**, a fresh macOS VM per
   job with Xcode 27.2 selected, no secrets and no local network. A fork's pull request runs on
@@ -42,9 +44,11 @@ Everything in this repository is public: code, docs, commit messages, issues and
 - **Releases** run from a `v*` tag on `main` (`.github/workflows/release.yml`), after the CI
   workflow passes. A tag with a suffix (`v0.1.0-rc.1`) is a rehearsal: it uploads only the
   rehearsal appcast and makes no GitHub release. Never rename `release.yml`: Sparkle's build number
-  is that workflow's run number. The release strips Sparkle's `XPCServices` before re-signing and
-  fails unless the signed app carries only `com.apple.security.automation.apple-events` and zero
-  entitlements on all remaining nested executables and bundles under `Contents/Frameworks`. The
+  is that workflow's run number. The release signs `KeepAwakeHelper` first, strips Sparkle's
+  `XPCServices` before re-signing, and fails unless the signed app carries only
+  `com.apple.security.automation.apple-events`, satisfies the helper's `NSXPCListener` code-signing
+  requirement, and has zero entitlements on `KeepAwakeHelper` and all remaining nested executables
+  and bundles under `Contents/Frameworks`. The
   signing, notarization, Sparkle and upload
   secrets, and the `AWS_REGION` variable, go in the `release` environment; the maintainer sets them
   and pushes the tags.

@@ -22,6 +22,7 @@ public struct KeepAwakeCard: Equatable, Sendable {
 /// An actionable Keep Awake alert for the panel's message area and menu bar attention icon.
 /// Staying awake intentionally returns `nil` — only issues needing user action raise an alert.
 public enum KeepAwakeAlert: Equatable, Sendable {
+    case registerHelper(isOn: Bool)
     case approveHelper(isOn: Bool)
     case changeFailed
 }
@@ -97,7 +98,9 @@ public enum KeepAwakeText {
         }
         if controller.isOn {
             if !controller.isProtected {
-                return "On · Approve in Login Items"
+                return controller.helper == .notRegistered
+                    ? "On · Helper not registered"
+                    : "On · Approve in Login Items"
             }
             if let end = controller.state.timerEnd {
                 return "Awake · off in \(formatCountdown(remaining: end.timeIntervalSince(now)))"
@@ -125,7 +128,9 @@ public enum KeepAwakeText {
             return .changeFailed
         }
         if controller.isOn && !controller.isProtected {
-            return .approveHelper(isOn: true)
+            return controller.helper == .notRegistered
+                ? .registerHelper(isOn: true)
+                : .approveHelper(isOn: true)
         }
         if controller.helper == .requiresApproval {
             return .approveHelper(isOn: false)
@@ -225,7 +230,9 @@ public enum KeepAwakeText {
     ) -> String? {
         if changeFailed { return "Couldn't change sleep" }
         if controller.isOn {
-            if !controller.isProtected { return "Approve in Login Items" }
+            if !controller.isProtected {
+                return controller.helper == .notRegistered ? "Helper not registered" : "Approve in Login Items"
+            }
             if let end = controller.state.timerEnd {
                 return "Off in \(formatCountdown(remaining: end.timeIntervalSince(now)))"
             }
@@ -274,6 +281,7 @@ public enum KeepAwakeText {
         controller: Controller, now: Date, calendar: Calendar, locale: Locale
     ) -> String? {
         guard let window = controller.preferences.schedule,
+              window.mode == .automatic,
               let next = window.nextBoundary(after: now, calendar: calendar),
               next.kind == .start
         else { return nil }

@@ -32,6 +32,13 @@ func panelMessages(
     var awake: [PanelMessage] = []
     if let alert = KeepAwakeText.alert(controller: keepAwake.controller, changeFailed: keepAwake.changeFailed) {
         switch alert {
+        case .registerHelper:
+            awake.append(PanelMessage(
+                id: "keepAwake.registerHelper",
+                tone: .yellow,
+                text: "Keep Awake is on, but its helper isn't registered",
+                detail: "Register the helper so sleep is restored if the app quits.",
+                opensActivityMonitor: false))
         case .approveHelper(let isOn):
             awake.append(PanelMessage(
                 id: "keepAwake.approveHelper",
@@ -67,6 +74,10 @@ func panelMessageActions(
     }
     if let alert = KeepAwakeText.alert(controller: keepAwake.controller, changeFailed: keepAwake.changeFailed) {
         switch alert {
+        case .registerHelper:
+            actions.append(PanelMessageAction(id: "keepAwake.registerHelper", title: "Register Helper") {
+                keepAwake.registerHelper()
+            })
         case .approveHelper:
             actions.append(PanelMessageAction(id: "keepAwake.approveHelper", title: "Open Login Items…") {
                 keepAwake.openLoginItems()

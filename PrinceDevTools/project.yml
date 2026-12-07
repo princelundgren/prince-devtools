@@ -20,15 +20,39 @@ targets:
     platform: macOS
     sources:
       - path: PrinceDevTools
+        excludes: [LaunchDaemons]
+      - path: PrinceDevTools/LaunchDaemons
+        buildPhase:
+          copyFiles:
+            destination: wrapper
+            subpath: Contents/Library/LaunchDaemons
     settings:
       base:
         INFOPLIST_FILE: PrinceDevTools/Info.plist
         PRODUCT_BUNDLE_IDENTIFIER: com.princelundgren.princedevtools
         CODE_SIGN_ENTITLEMENTS: PrinceDevTools/PrinceDevTools.entitlements
     dependencies:
+      - target: KeepAwakeHelper
+        copy:
+          destination: executables
       - package: PrinceDevToolsCore
-        products: [SystemHealth, PanelKit, LocalServers, Containers, CloudLogins]
+        products: [SystemHealth, PanelKit, LocalServers, Containers, CloudLogins, KeepAwake]
       - package: Sparkle
+  KeepAwakeHelper:
+    type: tool
+    platform: macOS
+    sources:
+      - path: KeepAwakeHelper
+    settings:
+      base:
+        PRODUCT_NAME: com.princelundgren.princedevtools.keepawake.helper
+        PRODUCT_BUNDLE_IDENTIFIER: com.princelundgren.princedevtools.keepawake.helper
+        INFOPLIST_FILE: KeepAwakeHelper/Info.plist
+        CREATE_INFOPLIST_SECTION_IN_BINARY: YES
+        SKIP_INSTALL: YES
+    dependencies:
+      - package: PrinceDevToolsCore
+        products: [KeepAwake]
 packages:
   PrinceDevToolsCore:
     path: ../PrinceDevToolsCore

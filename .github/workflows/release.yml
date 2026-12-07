@@ -149,20 +149,24 @@ jobs:
           fi
 
       # No exportArchive: the archive is already signed with Developer ID, and the export step
-      # adds only opaque "method" errors.
-      - name: Re-sign without Sparkle's XPC services
+      # adds only opaque "method" errors. Sign the Keep Awake helper first with zero entitlements.
+      - name: Re-sign helper and app without Sparkle's XPC services
         run: |
           ditto build/PrinceDevTools.xcarchive/Products/Applications/PrinceDevTools.app "$APP"
           sparkle="$APP/Contents/Frameworks/Sparkle.framework"
+          helper="$APP/Contents/MacOS/com.princelundgren.princedevtools.keepawake.helper"
           # Used only by sandboxed apps; Sparkle's docs allow removing them.
           rm -rf "$sparkle/Versions/B/XPCServices" "$sparkle/XPCServices"
           sign() { codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" "$@"; }
+          sign "$helper"
           sign "$sparkle/Versions/B/Autoupdate"
           sign "$sparkle/Versions/B/Updater.app"
           sign "$sparkle"
           sign --preserve-metadata=entitlements "$APP"
 
-      - name: Check the signature, hardened runtime and entitlements
+      - name: Check the signature, hardened runtime, helper requirement and entitlements
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           codesign --verify --deep --strict --verbose=2 "$APP"
           details="$(codesign -d --verbose=2 "$APP" 2>&1)"
@@ -170,6 +174,23 @@ jobs:
             echo "::error::The hardened runtime isn't on"
             exit 1
           fi
+          helper="$APP/Contents/MacOS/com.princelundgren.princedevtools.keepawake.helper"
+          helper_details="$(codesign -d --verbose=2 "$helper" 2>&1)"
+          if ! grep -Eq '^CodeDirectory .*flags=0x[0-9a-f]+\(([a-z-]+,)*runtime[,)]' <<< "$helper_details"; then
+            echo "::error::KeepAwakeHelper hardened runtime isn't on"
+            exit 1
+          fi
+          if ! grep -Fxq "TeamIdentifier=$APPLE_TEAM_ID" <<< "$helper_details"; then
+            echo "::error::KeepAwakeHelper team does not match APPLE_TEAM_ID"
+            exit 1
+          fi
+          helper_entitlements="$(codesign -d --entitlements - "$helper" 2>/dev/null)"
+          if [[ -n "$helper_entitlements" ]]; then
+            echo "::error::KeepAwakeHelper carries entitlements"
+            exit 1
+          fi
+          requirement="$(swift run --package-path PrinceDevToolsCore print-keepawake-requirement "$APPLE_TEAM_ID")"
+          codesign --verify --strict -R "=$requirement" "$APP"
           expected='{"com.apple.security.automation.apple-events":true}'
           actual="$(codesign -d --entitlements - --xml "$APP" 2>/dev/null | plutil -convert json -o - - | jq -cS '.')"
           if [[ "$actual" != "$expected" ]]; then

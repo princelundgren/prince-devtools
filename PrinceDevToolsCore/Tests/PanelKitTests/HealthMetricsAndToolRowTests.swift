@@ -20,15 +20,20 @@ final class HealthMetricsAndToolRowTests: XCTestCase {
                 accessibilityLabel: "Processes: 645 of 4 000"),
         ]
 
+        let oneHeight = ImageRenderer(content: HealthMetricsView(items: Array(items.prefix(1))).frame(width: 288))
+            .nsImage?.size.height ?? 0
         let twoHeight = ImageRenderer(content: HealthMetricsView(items: Array(items.prefix(2))).frame(width: 288))
+            .nsImage?.size.height ?? 0
+        let threeHeight = ImageRenderer(content: HealthMetricsView(items: Array(items.prefix(3))).frame(width: 288))
             .nsImage?.size.height ?? 0
         let fourHeight = ImageRenderer(content: HealthMetricsView(items: items).frame(width: 288))
             .nsImage?.size.height ?? 0
-        XCTAssertGreaterThan(twoHeight, 0)
+        XCTAssertGreaterThan(oneHeight, 0)
+        XCTAssertEqual(twoHeight, oneHeight, accuracy: 1)
+        XCTAssertGreaterThan(threeHeight, twoHeight)
         XCTAssertGreaterThan(fourHeight, twoHeight)
 
-        // Odd and empty item counts render cleanly without crashing.
-        XCTAssertNotNil(ImageRenderer(content: HealthMetricsView(items: Array(items.prefix(3))).frame(width: 288)).nsImage)
+        // Empty item count renders cleanly without crashing.
         _ = ImageRenderer(content: HealthMetricsView(items: []).frame(width: 288)).nsImage
     }
 

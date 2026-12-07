@@ -204,12 +204,13 @@ single app must not become overwhelming (owner).
   circular coffee button on the left and a sibling `›` disclosure row on the right). States use
   distinct symbols as well as colour (green, red, yellow, informational, not known yet), with
   Increase Contrast variants, and each element exposes a concise VoiceOver label and hint.
-- **A card that opens a second view** (the Servers card, `2026-11-26-localhost-servers-design.md`,
-  the Containers card, `2026-11-27-containers-design.md`, and the Logins card,
-  `2026-12-06-cloud-logins-design.md`): a click shows the panel's second view in place of the
-  messages and cards, under a header with Back and the tool's title. The footer stays; the panel
-  widens for the second view, narrows again on Back, and opens on the cards each time (except when
-  a Cloud Logins notification opens it directly on the Logins view).
+- **A tool row that opens a second view** (Keep Awake, `2026-12-07-keep-awake-design.md`,
+  Servers, `2026-11-26-localhost-servers-design.md`, Containers,
+  `2026-11-27-containers-design.md`, and Logins, `2026-12-06-cloud-logins-design.md`): a click
+  shows the panel's second view in place of the messages, health box and tool rows, under a header
+  with Back and the tool's title. The footer stays; the panel widens for the list views, narrows
+  again on Back, and opens on the main page each time (except when a Cloud Logins or Keep Awake
+  notification opens it directly on that tool's view).
 - **The process card** shows the count over the limit with a thin linear gauge under it (owner:
   "a meter").
 - **Footer** as the Prince popover style: Settings left, Quit right. Sparkle's "update ready" row

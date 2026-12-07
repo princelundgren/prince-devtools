@@ -1,7 +1,7 @@
 import SwiftUI
 import SystemHealth
 
-/// Settings → System health: every threshold. A change is saved and evaluated at once by
+/// Settings → System Health: every threshold. A change is saved and evaluated at once by
 /// `HealthMonitor.settings`; each stepper stops at its range.
 struct SystemHealthSettingsPane: View {
     @Bindable var monitor: HealthMonitor

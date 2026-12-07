@@ -8,7 +8,7 @@ extension Date {
     }
 }
 
-/// Validates CLI identifiers (`<name>`, `<email>`, `<tenantId>`) on discovery, load and import.
+/// Validates CLI identifiers (`<name>`, `<email>`, `<tenantId>`) on discovery and load.
 public enum CLIIdentifierValidation {
     public static let maxLength = 256
 
@@ -210,10 +210,8 @@ public struct Login: Codable, Identifiable, Hashable, Sendable {
     /// Whether `azureProfile.json` listed the Azure user and tenant when last read.
     public var lastAzurePresence: AzurePresence?
     /// The last live check (Databricks, gcloud or Azure) that wasn't skipped.
-    /// Keeps `PrinceClockIn`'s JSON key (`lastDatabricksCheck`) for direct state import.
     public var lastLiveCheck: LiveCheckRecord?
     /// The last check that answered valid or invalid; a couldn't-check result leaves it as it was.
-    /// Keeps `PrinceClockIn`'s JSON key (`lastDatabricksAnswer`) for direct state import.
     public var lastLiveAnswer: LiveCheckRecord?
 
     private enum CodingKeys: String, CodingKey {
@@ -341,9 +339,9 @@ public struct CloudLoginsSettings: Codable, Equatable, Sendable {
 }
 
 public struct CloudLoginsState: Codable, Equatable, Sendable {
-    /// The file-format version this build writes. `CloudLoginsStore` also reads version 1.
+    /// The file-format version this build reads and writes.
     public static let currentVersion = 2
-    /// Upper bounds enforced on load and import to guard against unbounded state files.
+    /// Upper bounds enforced on load to guard against unbounded state files.
     public static let maxLogins = 200
     public static let maxPresets = 100
 

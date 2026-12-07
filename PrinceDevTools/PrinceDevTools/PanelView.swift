@@ -10,7 +10,7 @@ import SystemHealth
 /// cards, or one of those tools' second views in their place; and the footer.
 struct PanelView: View {
     private static let width: CGFloat = 320
-    /// Second views (server list, container list, logins) need more room than the cards.
+    /// Second views that render multi-column tables (server list, container list) need more room than the cards.
     private static let listWidth: CGFloat = 520
     private static let cardSpacing: CGFloat = 8
 
@@ -21,7 +21,7 @@ struct PanelView: View {
     let loginsSession: PanelSession
     let updater: Updater
     let openSettings: () -> Void
-    /// Add Logins…: opens Settings → Logins with its `+` menu popped open.
+    /// Add Logins…: opens Settings → Cloud Logins (Logins tab) with its `+` menu popped open.
     let addLogins: () -> Void
     @State private var footerHeight: CGFloat = 0
 
@@ -76,7 +76,7 @@ struct PanelView: View {
     }
 
     private var isListShown: Bool {
-        servers.isListShown || containers.isListShown || cloudLogins.isViewShown
+        servers.isListShown || containers.isListShown
     }
 
     private var containerCard: some View {

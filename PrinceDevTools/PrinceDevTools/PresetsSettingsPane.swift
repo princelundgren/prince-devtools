@@ -1,9 +1,10 @@
 import CloudLogins
 import SwiftUI
 
-/// Settings → Presets: create, rename, reorder and edit ordered login sets.
+/// Settings → Cloud Logins → Presets: create, rename, reorder and edit ordered login sets.
 struct PresetsSettingsPane: View {
     let coordinator: Coordinator
+    let showLogins: () -> Void
     @State private var selection: UUID?
     /// The preset + just added, whose Name takes focus until another preset is selected.
     @State private var newPresetID: UUID?
@@ -37,7 +38,9 @@ struct PresetsSettingsPane: View {
                 listButtons
             }
             if let selected {
-                PresetForm(preset: selected, coordinator: coordinator, focusesName: selected.id == newPresetID)
+                PresetForm(
+                    preset: selected, coordinator: coordinator, focusesName: selected.id == newPresetID,
+                    showLogins: showLogins)
                     .id(selected.id)
             }
         }
@@ -108,7 +111,7 @@ private struct PresetForm: View {
     let preset: Preset
     let coordinator: Coordinator
     let focusesName: Bool
-    @AppStorage(SettingsView.paneKey) private var pane: SettingsPane = .logins
+    let showLogins: () -> Void
 
     private var logins: [Login] { coordinator.model.logins(in: preset) }
     private var members: ListOrder { ListOrder(logins.map(\.id)) }
@@ -141,7 +144,7 @@ private struct PresetForm: View {
             if coordinator.model.state.logins.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
                     SettingsNote("No logins are tracked yet.")
-                    Button("Show Logins") { pane = .logins }
+                    Button("Show Logins", action: showLogins)
                         .controlSize(.small)
                 }
             } else {

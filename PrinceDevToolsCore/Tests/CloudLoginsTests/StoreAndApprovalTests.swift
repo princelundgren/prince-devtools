@@ -3,7 +3,7 @@ import Darwin
 import Foundation
 import Testing
 
-@Suite("Store safety, PrinceClockIn import, and CommandApproval")
+@Suite("Store safety and CommandApproval")
 struct StoreAndApprovalTests {
     @Test("Store creates 0700 dir and 0600 file, survives leftover temp file, and cleans only cloud-logins temp files")
     func storeAtomicPermissionsAndTempCleanup() throws {
@@ -85,6 +85,15 @@ struct StoreAndApprovalTests {
         if case .setAside = store.load() {} else {
             Issue.record("Expected directory at state path to be set aside")
         }
+
+        // 5. Unsupported versions (v1 and newer) rejected and set aside
+        for version in [1, 99] {
+            let json = #"{"version":\#(version),"logins":[],"presets":[],"settings":{"notificationLeadTime":1800,"loginTimeout":300}}"#
+            try Data(json.utf8).write(to: store.fileURL)
+            if case .setAside = store.load() {} else {
+                Issue.record("Expected unsupported version \(version) to be set aside")
+            }
+        }
     }
 
     @Test("Store clamps out-of-range lengths/timeouts, caps counts, deduplicates IDs, and drops dangling preset refs")
@@ -129,64 +138,6 @@ struct StoreAndApprovalTests {
         #expect(loaded.presets[0].loginIDs == [dupID])
         #expect(loaded.settings.notificationLeadTime == CloudLoginsSettings.notificationLeadTimeRange.lowerBound)
         #expect(loaded.settings.loginTimeout == CloudLoginsSettings.loginTimeoutRange.lowerBound)
-    }
-
-    @Test("PrinceClockIn import supports v1 and v2, rejects empty/corrupt/newer without modifying source")
-    func princeClockInImport() throws {
-        let dir = FileManager.default.temporaryDirectory.appending(path: "import-test-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: dir) }
-
-        // Version 1 file
-        let v1URL = dir.appending(path: "v1.json")
-        let loginID = UUID()
-        let v1JSON = """
-        {
-          "version": 1,
-          "logins": [
-            {
-              "id": "\(loginID.uuidString)",
-              "displayName": "prod",
-              "kind": { "type": "awsSSOSession", "name": "prod" },
-              "sessionLength": 28800,
-              "warnedForExpiry": "2026-12-06T12:00:00Z"
-            }
-          ],
-          "presets": [],
-          "settings": { "warningLeadTime": 1200, "loginTimeout": 300 }
-        }
-        """
-        try v1JSON.write(to: v1URL, atomically: true, encoding: .utf8)
-        #expect(CloudLoginsStore.canOfferPrinceClockInImport(from: v1URL))
-        let imported = try CloudLoginsStore.importPrinceClockInState(from: v1URL)
-        #expect(imported.logins.count == 1)
-        #expect(imported.logins[0].notifiedForExpiry != nil)
-        #expect(imported.settings.notificationLeadTime == 1200)
-
-        // Empty v2 file -> hidden from import offer, throws .empty if called directly
-        let emptyURL = dir.appending(path: "empty.json")
-        try #"{"version":2,"logins":[],"presets":[],"settings":{"notificationLeadTime":1800,"loginTimeout":300}}"#
-            .write(to: emptyURL, atomically: true, encoding: .utf8)
-        #expect(!CloudLoginsStore.canOfferPrinceClockInImport(from: emptyURL))
-        #expect(throws: PrinceClockInImportError.empty) {
-            _ = try CloudLoginsStore.importPrinceClockInState(from: emptyURL)
-        }
-
-        // Corrupt file -> offered so click shows inline error, file left untouched
-        let corruptURL = dir.appending(path: "corrupt.json")
-        try "not json".write(to: corruptURL, atomically: true, encoding: .utf8)
-        #expect(CloudLoginsStore.canOfferPrinceClockInImport(from: corruptURL))
-        #expect(throws: PrinceClockInImportError.unreadable) {
-            _ = try CloudLoginsStore.importPrinceClockInState(from: corruptURL)
-        }
-        #expect(try String(contentsOf: corruptURL, encoding: .utf8) == "not json")
-
-        // Unsupported version 99
-        let newerURL = dir.appending(path: "v99.json")
-        try #"{"version":99}"#.write(to: newerURL, atomically: true, encoding: .utf8)
-        #expect(throws: PrinceClockInImportError.unsupportedVersion(99)) {
-            _ = try CloudLoginsStore.importPrinceClockInState(from: newerURL)
-        }
     }
 
     @Test("CommandApproval binds loginID to SHA-256 digest, enforces edit auto-approval, and escapes Cc/Cf")

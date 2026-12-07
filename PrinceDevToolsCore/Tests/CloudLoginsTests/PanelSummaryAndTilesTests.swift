@@ -352,27 +352,24 @@ struct PanelSummaryAndTilesTests {
         let emptyPreset = presetTile(for: Preset(name: "Morning", loginIDs: []), logins: [], locale: locale)
         #expect(!emptyPreset.isEnabled)
         #expect(emptyPreset.subtitle == "No logins")
+        #expect(emptyPreset.helpTag == "Add logins to it in Settings → Cloud Logins → Presets.")
 
         let populatedPreset = presetTile(
             for: Preset(name: "Morning", loginIDs: [aws.id, custom.id]), logins: [aws, custom], locale: locale)
         #expect(populatedPreset.isEnabled)
         #expect(populatedPreset.helpTag == "Logs in to prod and vpn")
 
-        // EmptyPanel: discovery counts and PrinceClockIn import flag.
+        // EmptyPanel: discovery counts.
         let emptyNone = emptyPanel(
-            aws: [], databricks: [], gcloud: [], azure: [], canImportFromPrinceClockIn: true, locale: locale)
-        #expect(emptyNone.offersPrinceClockInImport)
+            aws: [], databricks: [], gcloud: [], azure: [], locale: locale)
         #expect(emptyNone.message.contains("No AWS SSO sessions"))
-        #expect(EmptyPanel.importButtonTitle == "Import from PrinceClockIn")
 
         let emptyFound = emptyPanel(
             aws: ["prod", "dev"],
             databricks: [DatabricksProfile(name: "ws", accountLevel: false)],
             gcloud: [],
             azure: [],
-            canImportFromPrinceClockIn: false,
             locale: locale)
-        #expect(!emptyFound.offersPrinceClockInImport)
         #expect(emptyFound.message == "Found 2 AWS SSO sessions and 1 Databricks profile in your config files.")
     }
 }

@@ -26,11 +26,27 @@ struct PresentationModelsTests {
             azure: [AzureTenant(
                 account: AzureAccount(user: "u@example.com", tenant: "example.com"),
                 displayName: "example.com")])
-        let items = addMenu(found: discovered)
-        // Workspaces come before account profiles.
-        #expect(items.map(\.title) == [
-            "Found in your config files", "prod", "ws", "acct", "dev@example.com", "example.com", "Custom Login…",
+        let single = DiscoveredLogins(aws: ["prod"], databricks: [], gcloud: [], azure: [])
+        #expect(addMenu(found: single).map(\.title) == [
+            "Found in your config files", "prod", "Custom Login…",
         ])
+
+        let items = addMenu(found: discovered)
+        // Workspaces come before account profiles; multiple found adds an Add All item first.
+        #expect(items.map(\.title) == [
+            "Found in your config files", "Add All 5 Found", "prod", "ws", "acct", "dev@example.com", "example.com",
+            "Custom Login…",
+        ])
+        let expectedCandidates: [AddLoginCandidate] = [
+            .awsSSOSession(name: "prod"),
+            .databricksProfile(DatabricksProfile(name: "ws", accountLevel: false)),
+            .databricksProfile(DatabricksProfile(name: "acct", accountLevel: true)),
+            .gcloudAccount(account: "dev@example.com"),
+            .azureTenant(AzureTenant(
+                account: AzureAccount(user: "u@example.com", tenant: "example.com"),
+                displayName: "example.com")),
+        ]
+        #expect(items[1] == .addAll(expectedCandidates))
 
         var draft = NewCustomLoginDraft()
         #expect(draft.check(locale: locale) == .needsName)

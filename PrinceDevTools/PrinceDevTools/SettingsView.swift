@@ -2,37 +2,51 @@ import CloudLogins
 import SwiftUI
 import SystemHealth
 
-/// One pane of the Settings window's sidebar.
+/// One pane of the Settings window's sidebar: app-wide panes and one row per tool that has settings.
 enum SettingsPane: String, CaseIterable, Identifiable {
-    case systemHealth, logins, presets, notifications, general, about
+    case general, about, systemHealth, cloudLogins
 
     var id: Self { self }
 
     var title: String {
         switch self {
-        case .systemHealth: "System health"
-        case .logins: "Logins"
-        case .presets: "Presets"
-        case .notifications: "Notifications"
         case .general: "General"
         case .about: "About"
+        case .systemHealth: "System Health"
+        case .cloudLogins: "Cloud Logins"
         }
     }
 
     var symbolName: String {
         switch self {
-        case .systemHealth: "gauge.with.dots.needle.67percent"
-        case .logins: "person.badge.key"
-        case .presets: "list.bullet"
-        case .notifications: "bell"
         case .general: "gearshape"
         case .about: "info.circle"
+        case .systemHealth: "gauge.with.dots.needle.67percent"
+        case .cloudLogins: "person.badge.key"
+        }
+    }
+
+    static let appPanes: [Self] = [.general, .about]
+    static let toolPanes: [Self] = [.systemHealth, .cloudLogins]
+}
+
+/// Sub-tabs inside the Cloud Logins settings pane.
+enum CloudLoginsSettingsTab: String, CaseIterable, Identifiable {
+    case logins, presets, notifications
+
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .logins: "Logins"
+        case .presets: "Presets"
+        case .notifications: "Notifications"
         }
     }
 }
 
-/// The Settings window's content: a sidebar of panes beside the chosen pane, which is restored
-/// the next time the window opens.
+/// The Settings window's content: a sidebar grouped into App and Tools beside the chosen pane,
+/// which is restored the next time the window opens.
 struct SettingsView: View {
     static let minimumSize = CGSize(width: 620, height: 540)
     static let idealSize = CGSize(width: 760, height: 640)
@@ -43,22 +57,31 @@ struct SettingsView: View {
     let cloudLogins: CloudLoginsMonitor
     let updater: Updater
     let loginsPaneRequest: LoginsPaneRequest
-    @AppStorage(SettingsView.paneKey) private var pane: SettingsPane = .systemHealth
+    @AppStorage(SettingsView.paneKey) private var pane: SettingsPane = .general
 
     var body: some View {
         NavigationSplitView {
-            List(SettingsPane.allCases, selection: paneSelection) { pane in
-                Label(pane.title, systemImage: pane.symbolName)
+            List(selection: paneSelection) {
+                Section("App") {
+                    ForEach(SettingsPane.appPanes) { pane in
+                        Label(pane.title, systemImage: pane.symbolName)
+                            .tag(pane)
+                    }
+                }
+                Section("Tools") {
+                    ForEach(SettingsPane.toolPanes) { pane in
+                        Label(pane.title, systemImage: pane.symbolName)
+                            .tag(pane)
+                    }
+                }
             }
             .navigationSplitViewColumnWidth(min: 170, ideal: 180)
         } detail: {
             switch pane {
-            case .systemHealth: SystemHealthSettingsPane(monitor: monitor)
-            case .logins: LoginsSettingsPane(cloudLogins: cloudLogins, request: loginsPaneRequest)
-            case .presets: PresetsSettingsPane(coordinator: cloudLogins.coordinator)
-            case .notifications: NotificationsSettingsPane(cloudLogins: cloudLogins)
             case .general: GeneralSettingsPane()
             case .about: AboutPane(updater: updater)
+            case .systemHealth: SystemHealthSettingsPane(monitor: monitor)
+            case .cloudLogins: CloudLoginsSettingsPane(cloudLogins: cloudLogins, request: loginsPaneRequest)
             }
         }
         .frame(minWidth: Self.minimumSize.width, minHeight: Self.minimumSize.height)
@@ -67,6 +90,40 @@ struct SettingsView: View {
     /// The sidebar's selection, which can't be cleared, since a pane is always shown.
     private var paneSelection: Binding<SettingsPane?> {
         Binding(get: { pane }, set: { if let selected = $0 { pane = selected } })
+    }
+}
+
+/// Cloud Logins' settings container: a segmented tab bar switching between Logins, Presets, and
+/// Notifications inside one sidebar entry.
+private struct CloudLoginsSettingsPane: View {
+    static let tabKey = "cloudLoginsSettingsTab"
+
+    let cloudLogins: CloudLoginsMonitor
+    let request: LoginsPaneRequest
+    @AppStorage(CloudLoginsSettingsPane.tabKey) private var tab: CloudLoginsSettingsTab = .logins
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Picker("Cloud Logins section", selection: $tab) {
+                ForEach(CloudLoginsSettingsTab.allCases) { tab in
+                    Text(tab.title).tag(tab)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .padding(.horizontal, 20)
+            .padding(.top, 14)
+            .padding(.bottom, 6)
+
+            switch tab {
+            case .logins: LoginsSettingsPane(cloudLogins: cloudLogins, request: request)
+            case .presets: PresetsSettingsPane(coordinator: cloudLogins.coordinator) { tab = .logins }
+            case .notifications: NotificationsSettingsPane(cloudLogins: cloudLogins)
+            }
+        }
+        .onChange(of: request.isAddMenuPending, initial: true) { _, pending in
+            if pending { tab = .logins }
+        }
     }
 }
 

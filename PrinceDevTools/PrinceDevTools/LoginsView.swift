@@ -3,9 +3,9 @@ import CloudLogins
 import Observation
 import SwiftUI
 
-/// The Logins second view inside PrinceDevTools' widened panel (520 pt): Back + "Logins" + Check Now,
+/// The Logins second view inside PrinceDevTools' 320 pt panel: Back + "Logins" + Check Now,
 /// banners (max 2), running batch card, scrollable login tiles, Log In to N Due, scrollable presets,
-/// and empty state with Add Logins… and Import from PrinceClockIn.
+/// and empty state with Add Logins….
 struct LoginsView: View {
     private static let tileSpacing: CGFloat = 6
 
@@ -20,13 +20,11 @@ struct LoginsView: View {
     @State private var presetTileHeights: [UUID: CGFloat] = [:]
     /// The view's height outside its two lists, as last drawn.
     @State private var heightOutsideLists: CGFloat = 0
-    /// Inline error shown if Import from PrinceClockIn fails.
-    @State private var importError: String?
 
     private var coordinator: Coordinator { cloudLogins.coordinator }
     private var logins: [Login] { coordinator.model.state.logins }
 
-    /// Each login's tile, in the order the panel took when it opened (plus any newly added/imported logins).
+    /// Each login's tile, in the order the panel took when it opened (plus any newly added logins).
     private var tilePresentations: [(login: Login, tile: TilePresentation)] {
         coordinator.model.logins(inOrder: session.order).compactMap { login in
             coordinator.tile(for: login.id, locale: .current, calendar: .current).map { (login, $0) }
@@ -63,19 +61,14 @@ struct LoginsView: View {
             ForEach(cloudLogins.panelBanners, id: \.self) { banner in
                 BannerView(banner: banner) { perform($0, on: banner) }
             }
-            if coordinator.didImportFromPrinceClockIn {
-                importReminderBanner
-            }
             if let card = coordinator.batchCard {
                 BatchCardView(card: card, coordinator: coordinator, defaults: defaults)
             }
             if logins.isEmpty {
                 EmptyLoginsView(
                     empty: session.emptyPanel,
-                    importError: importError,
                     defaults: defaults,
-                    addLogins: addLogins,
-                    importFromPrinceClockIn: importFromPrinceClockIn)
+                    addLogins: addLogins)
             } else {
                 tileList(tiles, height: listHeights.logins, defaults: defaults, keys: keys)
             }
@@ -118,42 +111,18 @@ struct LoginsView: View {
                     Label("Back", systemImage: "chevron.backward")
                 }
                 .buttonStyle(BackButtonStyle())
-                .padding(.leading, ListInset.row + ListInset.cell)
                 Spacer()
-                Button("Check Now") {
-                    Task { await coordinator.checkNow() }
+                if coordinator.hasCheckableLogins {
+                    Button("Check Now") {
+                        Task { await coordinator.checkNow() }
+                    }
+                    .controlSize(.small)
+                    .disabled(!coordinator.canCheckNow)
+                    .help(coordinator.checkNowHelp)
                 }
-                .controlSize(.small)
-                .disabled(!coordinator.canCheckNow)
-                .help(coordinator.checkNowHelp)
             }
         }
         .padding(.bottom, 4)
-    }
-
-    private var importReminderBanner: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Label {
-                Text(EmptyPanel.importReminderNote)
-                    .fixedSize(horizontal: false, vertical: true)
-            } icon: {
-                Image(systemName: "checkmark.circle")
-            }
-            HStack {
-                Spacer()
-                Button("Dismiss") { coordinator.dismissImportReminder() }
-            }
-        }
-        .font(.callout)
-    }
-
-    private func importFromPrinceClockIn() {
-        do {
-            try coordinator.importFromPrinceClockIn()
-            importError = nil
-        } catch {
-            importError = error.errorDescription ?? error.localizedDescription
-        }
     }
 
     /// With no login tracked, what discovery finds in the config files, read again for each
@@ -170,7 +139,6 @@ struct LoginsView: View {
                 databricks: found.databricks,
                 gcloud: found.gcloud,
                 azure: found.azure,
-                canImportFromPrinceClockIn: coordinator.canOfferPrinceClockInImport,
                 locale: .current),
             forOpening: opening)
     }
@@ -337,40 +305,25 @@ private struct EmptyPanelTrigger: Equatable {
     let hasNoLogins: Bool
 }
 
-/// No login tracked: the system's empty state, with what discovery found once it answers,
-/// Add Logins…, and optionally Import from PrinceClockIn.
+/// No login tracked: the system's empty state, with what discovery found once it answers
+/// and Add Logins….
 private struct EmptyLoginsView: View {
     let empty: EmptyPanel?
-    let importError: String?
     let defaults: PanelDefaults
     let addLogins: () -> Void
-    let importFromPrinceClockIn: () -> Void
 
     var body: some View {
-        VStack(spacing: 8) {
-            ContentUnavailableView {
-                Label(EmptyPanel.title, systemImage: "person.badge.key")
-            } description: {
-                if let empty { Text(empty.message) }
-            } actions: {
-                HStack(spacing: 8) {
-                    Button("Add Logins…", action: addLogins)
-                        .prominent(defaults.prominent == .addLogins)
-                        .returnKey(defaults.onReturn == .addLogins)
-                    if empty?.offersPrinceClockInImport == true {
-                        Button(EmptyPanel.importButtonTitle, action: importFromPrinceClockIn)
-                            .buttonStyle(.bordered)
-                    }
-                }
-            }
-            if let importError {
-                Text(importError)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+        ContentUnavailableView {
+            Label(EmptyPanel.title, systemImage: "person.badge.key")
+        } description: {
+            if let empty { Text(empty.message) }
+        } actions: {
+            Button("Add Logins…", action: addLogins)
+                .prominent(defaults.prominent == .addLogins)
+                .returnKey(defaults.onReturn == .addLogins)
         }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 8)
     }
 }
 

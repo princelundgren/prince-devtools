@@ -2,7 +2,7 @@ import AppKit
 import CloudLogins
 import SwiftUI
 
-/// Settings → Notifications: warning lead time, optional notification schedule (working hours and
+/// Settings → Cloud Logins → Notifications: warning lead time, optional notification schedule (working hours and
 /// weekdays), and macOS notification permission status.
 struct NotificationsSettingsPane: View {
     let cloudLogins: CloudLoginsMonitor

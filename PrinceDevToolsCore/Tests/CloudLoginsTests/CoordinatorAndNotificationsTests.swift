@@ -180,17 +180,15 @@ struct CoordinatorAndNotificationsTests {
     }
 
     @MainActor
-    @Test func commandApprovalAndImportFromPrinceClockIn() async throws {
+    @Test func commandApprovalFlow() async throws {
         let dir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("pdt-coord-import-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("pdt-coord-approval-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
 
-        let pciURL = dir.appendingPathComponent("prince-clockin-state.json")
-        let importedCustom = Login(displayName: "VPN", kind: .custom(command: "vpn-connect"))
-        let sourceStore = CloudLoginsStore(directory: dir.appendingPathComponent("pci", isDirectory: true))
-        try sourceStore.save(CloudLoginsState(logins: [importedCustom]))
-        try FileManager.default.copyItem(at: sourceStore.fileURL, to: pciURL)
+        let unapprovedCustom = Login(displayName: "VPN", kind: .custom(command: "vpn-connect"))
+        let store = CloudLoginsStore(directory: dir.appendingPathComponent("pdt", isDirectory: true))
+        try store.save(CloudLoginsState(logins: [unapprovedCustom]))
 
         let pathResolver = CountingPathResolver()
         let runner = ControllableRunner { _, _, _ in .exited(code: 0, output: "") }
@@ -200,7 +198,7 @@ struct CoordinatorAndNotificationsTests {
         let queue = LoginQueue(
             runner: runner, pathResolver: pathResolver, terminal: terminal, approvals: approvals)
         let coordinator = Coordinator(
-            store: CloudLoginsStore(directory: dir.appendingPathComponent("pdt", isDirectory: true)),
+            store: store,
             queue: queue,
             checker: DatabricksChecker(runner: runner, pathResolver: pathResolver),
             gcloudChecker: GcloudChecker(runner: runner, pathResolver: pathResolver),
@@ -214,67 +212,62 @@ struct CoordinatorAndNotificationsTests {
                 awsConfig: dir.appendingPathComponent("aws"),
                 databricksConfig: dir.appendingPathComponent("dbx"),
                 gcloudConfig: dir.appendingPathComponent("gcloud"),
-                azureConfig: dir.appendingPathComponent("azure")),
-            princeClockInStateURL: pciURL)
+                azureConfig: dir.appendingPathComponent("azure")))
 
         await coordinator.start()
-        #expect(coordinator.canOfferPrinceClockInImport)
-        try coordinator.importFromPrinceClockIn()
-        #expect(coordinator.didImportFromPrinceClockIn)
-        #expect(!coordinator.canOfferPrinceClockInImport)
-        #expect(coordinator.needsApproval(id: importedCustom.id))
+        #expect(coordinator.needsApproval(id: unapprovedCustom.id))
 
         // Editing an unapproved command keeps it unapproved.
-        coordinator.setCommand(id: importedCustom.id, to: "vpn-connect --fast")
-        #expect(coordinator.needsApproval(id: importedCustom.id))
+        coordinator.setCommand(id: unapprovedCustom.id, to: "vpn-connect --fast")
+        #expect(coordinator.needsApproval(id: unapprovedCustom.id))
 
         // Explicit approve works and triggers @Observable invalidation; editing to a BiDi string revokes approval.
         let invalidated = LockedFlag()
         withObservationTracking {
-            _ = coordinator.needsApproval(id: importedCustom.id)
+            _ = coordinator.needsApproval(id: unapprovedCustom.id)
         } onChange: {
             invalidated.set()
         }
-        coordinator.approveCommand(id: importedCustom.id)
+        coordinator.approveCommand(id: unapprovedCustom.id)
         #expect(invalidated.isSet)
-        #expect(!coordinator.needsApproval(id: importedCustom.id))
-        coordinator.setCommand(id: importedCustom.id, to: "vpn\u{202E}evil")
-        #expect(coordinator.needsApproval(id: importedCustom.id))
+        #expect(!coordinator.needsApproval(id: unapprovedCustom.id))
+        coordinator.setCommand(id: unapprovedCustom.id, to: "vpn\u{202E}evil")
+        #expect(coordinator.needsApproval(id: unapprovedCustom.id))
 
         // Starting unapproved login pauses, focuses Logins view, and notifies.
         var focusCount = 0
         coordinator.onFocusLoginsViewRequested = { focusCount += 1 }
-        coordinator.logIn([importedCustom.id])
-        for _ in 0..<40 where coordinator.awaitingApprovalID != importedCustom.id {
+        coordinator.logIn([unapprovedCustom.id])
+        for _ in 0..<40 where coordinator.awaitingApprovalID != unapprovedCustom.id {
             try? await Task.sleep(for: .milliseconds(25))
         }
-        #expect(coordinator.awaitingApprovalID == importedCustom.id)
+        #expect(coordinator.awaitingApprovalID == unapprovedCustom.id)
         #expect(focusCount == 1)
-        #expect(notifier.approvalNeeded.map(\.id) == [importedCustom.id])
+        #expect(notifier.approvalNeeded.map(\.id) == [unapprovedCustom.id])
 
         // Dismissing ("Not Now") skips cleanly without marking failure.
-        coordinator.dismissPendingApproval(id: importedCustom.id)
+        coordinator.dismissPendingApproval(id: unapprovedCustom.id)
         for _ in 0..<40 where coordinator.isBatchRunning {
             try? await Task.sleep(for: .milliseconds(25))
         }
-        #expect(coordinator.lastFailures[importedCustom.id] == nil)
+        #expect(coordinator.lastFailures[unapprovedCustom.id] == nil)
         #expect(await terminal.opened.isEmpty)
 
         // Full approval-to-completion flow: Run It -> Terminal opens -> Done sets loginTime.
-        coordinator.logIn([importedCustom.id])
-        for _ in 0..<40 where coordinator.awaitingApprovalID != importedCustom.id {
+        coordinator.logIn([unapprovedCustom.id])
+        for _ in 0..<40 where coordinator.awaitingApprovalID != unapprovedCustom.id {
             try? await Task.sleep(for: .milliseconds(25))
         }
-        coordinator.approveAndLogIn(importedCustom.id)
-        for _ in 0..<40 where coordinator.waitingCustomID != importedCustom.id {
+        coordinator.approveAndLogIn(unapprovedCustom.id)
+        for _ in 0..<40 where coordinator.waitingCustomID != unapprovedCustom.id {
             try? await Task.sleep(for: .milliseconds(25))
         }
         #expect(await terminal.opened == ["vpn\u{202E}evil"])
-        coordinator.confirmCustomDone(id: importedCustom.id)
+        coordinator.confirmCustomDone(id: unapprovedCustom.id)
         for _ in 0..<40 where coordinator.isBatchRunning {
             try? await Task.sleep(for: .milliseconds(25))
         }
-        #expect(coordinator.model.state.logins.first { $0.id == importedCustom.id }?.loginTime != nil)
+        #expect(coordinator.model.state.logins.first { $0.id == unapprovedCustom.id }?.loginTime != nil)
     }
 
     @MainActor
@@ -788,5 +781,59 @@ struct CoordinatorAndNotificationsTests {
         #expect(tile?.detail == .notYetApproved(command: "echo hi\\u{200B}"))
         #expect(coordinator.batchCard != nil)
         coordinator.dismissPendingApproval(id: unapproved.id)
+    }
+
+    @MainActor
+    @Test func hasCheckableLoginsAndBatchAddLogins() async throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("pdt-coord-batch-add-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let store = CloudLoginsStore(directory: dir.appendingPathComponent("pdt", isDirectory: true))
+        let pathResolver = CountingPathResolver()
+        let runner = ControllableRunner { _, _, _ in .exited(code: 0, output: "") }
+        let approvals = MemoryApprovals()
+        let queue = LoginQueue(
+            runner: runner, pathResolver: pathResolver, terminal: MockTerminal(), approvals: approvals)
+        let coordinator = Coordinator(
+            store: store,
+            queue: queue,
+            checker: DatabricksChecker(runner: runner, pathResolver: pathResolver),
+            gcloudChecker: GcloudChecker(runner: runner, pathResolver: pathResolver),
+            azureChecker: AzureChecker(runner: runner, pathResolver: pathResolver, profile: EmptyAzureReader()),
+            aws: EmptyAWSReader(),
+            gcloud: EmptyGcloudReader(),
+            azure: EmptyAzureReader(),
+            notifier: SpyNotifier(),
+            approvals: approvals,
+            configPaths: ConfigPaths(
+                awsConfig: dir.appendingPathComponent("aws"),
+                databricksConfig: dir.appendingPathComponent("dbx"),
+                gcloudConfig: dir.appendingPathComponent("gcloud"),
+                azureConfig: dir.appendingPathComponent("azure")))
+
+        await coordinator.start()
+        #expect(!coordinator.hasCheckableLogins)
+
+        // Empty batch is a no-op and writes nothing to disk.
+        coordinator.addLogins([])
+        #expect(!FileManager.default.fileExists(atPath: store.fileURL.path))
+
+        let aws = Login(displayName: "prod", kind: .awsSSOSession(name: "prod"))
+        let duplicateAWS = Login(id: aws.id, displayName: "dup", kind: .awsSSOSession(name: "dup"))
+        let invalidAWS = Login(displayName: "bad", kind: .awsSSOSession(name: "-bad"))
+        let custom = Login(displayName: "VPN", kind: .custom(command: "vpn up"))
+        coordinator.addLogins([aws, duplicateAWS, invalidAWS, custom])
+
+        #expect(coordinator.model.state.logins.map(\.id) == [aws.id, custom.id])
+        #expect(!coordinator.needsApproval(id: custom.id))
+        #expect(!coordinator.hasCheckableLogins)
+
+        let gcloud = Login(displayName: "dev@example.com", kind: .gcloudAccount(account: "dev@example.com"))
+        let dbx = Login(displayName: "ws", kind: .databricksProfile(name: "ws", accountLevel: false))
+        coordinator.addLogins([gcloud, dbx])
+        #expect(coordinator.model.state.logins.map(\.id) == [aws.id, custom.id, gcloud.id, dbx.id])
+        #expect(coordinator.hasCheckableLogins)
     }
 }

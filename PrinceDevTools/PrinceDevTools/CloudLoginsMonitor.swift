@@ -72,7 +72,6 @@ final class CloudLoginsMonitor: NSObject, UNUserNotificationCenterDelegate {
             notifier: SystemNotifier(),
             approvals: approvals,
             configPaths: configPaths,
-            princeClockInStateURL: Self.princeClockInStateURL(),
             clock: Date.init)
         super.init()
         observeClockAndTimeZoneChanges()
@@ -217,7 +216,7 @@ final class CloudLoginsMonitor: NSObject, UNUserNotificationCenterDelegate {
         (isPanelShown || isSettingsShown) ? .all : .none
     }
 
-    /// Requests notification authorization once the first login is tracked or imported.
+    /// Requests notification authorization once the first login is tracked.
     private func observeTrackedLogins() {
         Task { [weak self] in
             let hasLogins = Observations { [weak self] in
@@ -350,11 +349,5 @@ final class CloudLoginsMonitor: NSObject, UNUserNotificationCenterDelegate {
 
     private static func stateDirectory() -> URL {
         URL.applicationSupportDirectory.appending(path: "PrinceDevTools", directoryHint: .isDirectory)
-    }
-
-    private static func princeClockInStateURL() -> URL {
-        URL.applicationSupportDirectory
-            .appending(path: "PrinceClockIn", directoryHint: .isDirectory)
-            .appending(path: "state.json", directoryHint: .notDirectory)
     }
 }

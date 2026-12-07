@@ -71,6 +71,8 @@ public enum AddMenuItem: Equatable, Sendable {
     case header(String)
     /// A login found in the config files; choosing it tracks it.
     case found(AddLoginCandidate)
+    /// Adds every login found in the config files in one click (shown when more than one is found).
+    case addAll([AddLoginCandidate])
     /// A line that can't be chosen.
     case note(String)
     /// Opens New custom login.
@@ -80,6 +82,7 @@ public enum AddMenuItem: Equatable, Sendable {
         switch self {
         case .header(let title), .note(let title): title
         case .found(let candidate): candidate.name
+        case .addAll(let candidates): "Add All \(candidates.count) Found"
         case .customLogin: "Custom Login…"
         }
     }
@@ -108,7 +111,9 @@ public func addMenu(found: DiscoveredLogins?) -> [AddMenuItem] {
             .note("No new AWS SSO sessions, Databricks profiles, gcloud accounts or Azure CLI tenants"), .customLogin,
         ]
     }
-    return [.header("Found in your config files")] + candidates.map(AddMenuItem.found) + [.customLogin]
+    let header: [AddMenuItem] = [.header("Found in your config files")]
+    let addAll: [AddMenuItem] = candidates.count > 1 ? [.addAll(candidates)] : []
+    return header + addAll + candidates.map(AddMenuItem.found) + [.customLogin]
 }
 
 /// Under + and −: where the + menu's logins come from, and how to set up one it doesn't list yet.

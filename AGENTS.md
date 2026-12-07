@@ -8,7 +8,7 @@ Everything in this repository is public: code, docs, commit messages, issues and
   A change that makes it untrue updates it in the same commit.
 - **Privacy is a product feature.** No telemetry, analytics, crash reporting or SDK that collects
   any of them. The app carries only `com.apple.security.automation.apple-events` (for Cloud
-  Logins' custom Terminal commands, once Cloud Logins lands; zero entitlements before that).
+  Logins' custom Terminal commands).
 - **Subprocesses only in `CloudLogins`.** System Health, LocalServers and Containers read the
   kernel through its APIs and container runtimes through their Docker Engine API sockets, and open
   other apps only through `NSWorkspace`. `CloudLogins` runs the cloud CLIs directly by executable
@@ -44,7 +44,7 @@ Everything in this repository is public: code, docs, commit messages, issues and
   rehearsal appcast and makes no GitHub release. Never rename `release.yml`: Sparkle's build number
   is that workflow's run number. The release strips Sparkle's `XPCServices` before re-signing and
   fails unless the signed app carries only `com.apple.security.automation.apple-events` and zero
-  entitlements on all remaining nested executables and bundles under `Contents/Frameworks` (once
-  Cloud Logins lands; zero entitlements before that). The signing, notarization, Sparkle and upload
+  entitlements on all remaining nested executables and bundles under `Contents/Frameworks`. The
+  signing, notarization, Sparkle and upload
   secrets, and the `AWS_REGION` variable, go in the `release` environment; the maintainer sets them
   and pushes the tags.

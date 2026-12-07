@@ -163,22 +163,18 @@ single app must not become overwhelming (owner).
 │   Top of your processes: node 340 %  │
 │              [Open Activity Monitor] │
 ├──────────────────────────────────────┤
-│ ┌─ Memory ─────────┐ ┌─ CPU ───────┐ │
-│ │ ▲ Red            │ │ ▲ 91 %      │ │
-│ │ Swap 8.3 GB      │ │ avg 1 min   │ │
-│ └──────────────────┘ └─────────────┘ │
-│ ┌─ Disk ───────────┐ ┌─ Processes ─┐ │
-│ │ ● 70 GB free     │ │ ● 755/4000  │ │
-│ │                  │ │ ▬▬▬───────  │ │
-│ └──────────────────┘ └─────────────┘ │
-│ ┌─ Servers ────────┐ ┌─ Containers ┐ │
-│ │ ⓘ 3 listening    │ │ ⓘ 2 running │ │
-│ │ 1 orphaned       │ │ 1.2 GB      │ │
-│ └──────────────────┘ └─────────────┘ │
-│ ┌─ Logins ─────────┐                 │
-│ │ ● 4 active       │                 │
-│ │ Next in 3h 12m   │                 │
-│ └──────────────────┘                 │
+│ ┌─ Memory ─────────┬─ CPU ─────────┐ │  read-only System Health box (2×2,
+│ │ ▲ Red            │ ▲ 91 %        │ │  hairline dividers, no hover)
+│ │ Swap 8.3 GB      │ avg 1 min     │ │
+│ ├──────────────────┼───────────────┤ │
+│ │ Disk             │ Processes     │ │
+│ │ ● 70 GB free     │ ● 755/4000    │ │
+│ │                  │ ▬▬▬───────    │ │
+│ └──────────────────┴───────────────┘ │
+│ (☕) Keep Awake · Until turned off  › │  Control Center split toggle + ›
+│ [ⓘ] Servers         3 listening    › │  interactive disclosure rows
+│ [ⓘ] Containers      2 running      › │  (hover highlight + › chevron)
+│ [●] Logins          4 active       › │
 ├──────────────────────────────────────┤
 │ ⚙                                  ⏻ │
 └──────────────────────────────────────┘
@@ -200,14 +196,14 @@ single app must not become overwhelming (owner).
   (owner, 2026-11-26; shortened 2026-12-05 so the line fits the card, wrapping to two lines for
   long names while the VoiceOver label and top message keep the full "of a core" wording), so the
   card and its VoiceOver label say why it is red.
-- **Cards** in a two-column grid, all the same size: each as tall as the tallest, its lines at the
-  top (owner, 2026-11-26). Each has a title, a status symbol and one or two lines. States:
-  green, red, yellow (memory warning or expiring logins), **informational** (blue, neither green
-  nor red: a card that reports without judging) and **"Not known yet"** (neutral, never green or
-  red) until a card has its first reading. Each state has its own symbol, never colour alone;
-  colours use prince-clockin's tokens with their Increase Contrast variants. Each card is one
-  VoiceOver element naming its value and state. A card that opens something on a click is a button,
-  looking as the others do, whose VoiceOver hint says what the click does.
+- **Read-only telemetry vs. interactive tools** (owner, 2026-12-07): read-only System Health
+  metrics live in one recessed two-column box (`HealthMetricsView`) with hairline dividers and no
+  button chrome or hover state. Interactive tools sit below it as full-width Control Center–style
+  rows (`ToolRowView` for drill-down tools with a leading icon/attention badge, hover highlight,
+  pointing-hand cursor and trailing `›` chevron; `KeepAwakeRowView` as a split toggle module with a
+  circular coffee button on the left and a sibling `›` disclosure row on the right). States use
+  distinct symbols as well as colour (green, red, yellow, informational, not known yet), with
+  Increase Contrast variants, and each element exposes a concise VoiceOver label and hint.
 - **A card that opens a second view** (the Servers card, `2026-11-26-localhost-servers-design.md`,
   the Containers card, `2026-11-27-containers-design.md`, and the Logins card,
   `2026-12-06-cloud-logins-design.md`): a click shows the panel's second view in place of the

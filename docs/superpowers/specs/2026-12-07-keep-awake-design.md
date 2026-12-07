@@ -155,10 +155,10 @@ they already run, without maintaining a separate app, sudoers drop-in, or pollin
   `KEEP_AWAKE_SCHEDULE_OFF`, and `KEEP_AWAKE_INFO` alongside Cloud Logins' categories).
   Authorization is requested only when a schedule or auto-off rule could notify.
 - **Panel UI & Settings:**
-  - Row 4 right card in `PanelView`: **Keep Awake** card — main area toggles On/Off directly;
-    sibling trailing button opens `KeepAwakeView` (second view with On/Off switch, status/countdown
-    line, duration buttons `∞`/`30m`/`1h`/`2h`/`4h`/`⏰`, and Login Items approval action when
-    needed).
+  - `KeepAwakeRowView` in `PanelView`: macOS Control Center split module — a circular coffee button
+    on the left toggles On/Off directly, and a sibling disclosure row on the right (with trailing
+    `›`) opens `KeepAwakeView` (second view with On/Off switch, status/countdown line, duration
+    buttons `∞`/`30m`/`1h`/`2h`/`4h`/`⏰`, and Login Items approval action when needed).
   - Right-click status item menu: adds a Keep Awake toggle item (Turn Keep Awake On / Off).
   - `SettingsView`: adds **Keep Awake** under **Tools** (schedule, battery floor, Low Power Mode,
     Stay on after a restart, helper status + Open Login Items).

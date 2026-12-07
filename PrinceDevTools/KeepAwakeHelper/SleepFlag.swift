@@ -29,8 +29,9 @@ enum SleepFlag {
             return false
         }
         guard exited.wait(timeout: .now() + timeout) == .success else {
-            process.terminate()
-            helperLog.error("\(executable.path, privacy: .public) \(arguments, privacy: .public) didn't exit in time; terminated it")
+            // Helper ignores SIGTERM (for its DispatchSource), which children inherit; use SIGKILL.
+            kill(process.processIdentifier, SIGKILL)
+            helperLog.error("\(executable.path, privacy: .public) \(arguments, privacy: .public) didn't exit in time; killed it")
             return false
         }
         switch process.terminationReason {

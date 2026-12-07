@@ -40,6 +40,7 @@ final class HelperService: @unchecked Sendable {
         queue.sync {
             lastConnectionID += 1
             activeConnections.insert(lastConnectionID)
+            armIdleExit()
             return lastConnectionID
         }
     }

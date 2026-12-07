@@ -174,7 +174,8 @@ final class ControllerHelperCallsTests: XCTestCase {
 
         XCTAssertFalse(controller.send(.helperOutdated).contains(.reregisterHelper))
         XCTAssertFalse(controller.send(.guardLost).contains(.reregisterHelper))
-        XCTAssertTrue(controller.send(.tapped(charger)).contains(.reregisterHelper))
+        XCTAssertFalse(controller.send(.tapped(charger)).contains(.reregisterHelper))
+        XCTAssertTrue(controller.send(.helperReplied(ok: true)).contains(.reregisterHelper))
     }
 
     func testOutdatedHelperOnASwitchOnReregistersOnceItFails() {

@@ -14,6 +14,7 @@ final class StatusItemController: NSObject {
 
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let cloudLogins: CloudLoginsMonitor
+    private let keepAwake: KeepAwakeMonitor
     private let updater: Updater
     private let togglePanel: () -> Void
     private let openSettings: () -> Void
@@ -33,11 +34,13 @@ final class StatusItemController: NSObject {
     init(
         monitor: HealthMonitor,
         cloudLogins: CloudLoginsMonitor,
+        keepAwake: KeepAwakeMonitor,
         updater: Updater,
         togglePanel: @escaping () -> Void,
         openSettings: @escaping () -> Void
     ) {
         self.cloudLogins = cloudLogins
+        self.keepAwake = keepAwake
         self.updater = updater
         self.togglePanel = togglePanel
         self.openSettings = openSettings
@@ -52,7 +55,8 @@ final class StatusItemController: NSObject {
             pointSize: Self.symbolPointSize, weight: .regular)
         Task { [weak self] in
             let labels = Observations {
-                menuBarLabel(messages: panelMessages(monitor, cloudLogins: cloudLogins, locale: .current))
+                menuBarLabel(
+                    messages: panelMessages(monitor, cloudLogins: cloudLogins, keepAwake: keepAwake, locale: .current))
             }
             for await label in labels {
                 self?.show(label)
@@ -86,6 +90,13 @@ final class StatusItemController: NSObject {
             updateVersion: updater.updateVersion,
             isRelaunchPostponed: updater.isRelaunchPostponed)
         let menu = NSMenu()
+        let keepAwakeItem = NSMenuItem(
+            title: keepAwake.isOn ? "Turn Keep Awake Off" : "Turn Keep Awake On",
+            action: #selector(toggleKeepAwakeChosen),
+            keyEquivalent: "")
+        keepAwakeItem.target = self
+        menu.addItem(keepAwakeItem)
+        menu.addItem(.separator())
         for (index, item) in menuItems.enumerated() {
             if item == .separator {
                 menu.addItem(.separator())
@@ -98,6 +109,10 @@ final class StatusItemController: NSObject {
             menu.addItem(menuItem)
         }
         return menu
+    }
+
+    @objc private func toggleKeepAwakeChosen() {
+        keepAwake.toggle()
     }
 
     @objc private func menuItemChosen(_ sender: NSMenuItem) {

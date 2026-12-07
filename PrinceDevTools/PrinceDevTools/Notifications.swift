@@ -1,9 +1,11 @@
 import CloudLogins
 import Foundation
+import KeepAwake
 import UserNotifications
 
-/// Posts Cloud Logins notifications through macOS's notification center. Each carries the ids of
-/// its logins so notification actions act on them.
+/// Posts Cloud Logins notifications and registers shared notification categories for Cloud Logins
+/// and Keep Awake. Each Cloud Logins notification carries the ids of its logins so notification
+/// actions act on them.
 struct SystemNotifier: Notifying {
     /// The `userInfo` key holding the notification's login ids, as strings.
     static let loginIDsKey = "loginIDs"
@@ -12,22 +14,27 @@ struct SystemNotifier: Notifying {
     private static let approvalNeededCategory = "CLOUD_LOGINS_APPROVAL_NEEDED"
     private static let saveFailedCategory = "CLOUD_LOGINS_SAVE_FAILED"
 
-    /// Registers every category Cloud Logins posts, with **Log In** and **Done** actions. Approval
-    /// notifications carry no **Run It** action so clicking the body opens the Logins view beside the
-    /// escaped command.
+    /// Registers every category Cloud Logins and Keep Awake post, with **Log In**, **Done**,
+    /// **Turn On**, and **Turn Off** actions. Approval notifications carry no **Run It** action so
+    /// clicking the body opens the Logins view beside the escaped command.
     static func registerCategories() {
         let logIn = UNNotificationAction(identifier: NotificationActionID.logIn, title: "Log In", options: [])
         let done = UNNotificationAction(identifier: NotificationActionID.done, title: "Done", options: [])
+        let turnOn = UNNotificationAction(identifier: KeepAwakeNotificationID.turnOnAction, title: "Turn On", options: [])
+        let turnOff = UNNotificationAction(identifier: KeepAwakeNotificationID.turnOffAction, title: "Turn Off", options: [])
         UNUserNotificationCenter.current().setNotificationCategories([
             UNNotificationCategory(identifier: expiringCategory, actions: [logIn], intentIdentifiers: []),
             UNNotificationCategory(identifier: customDoneCategory, actions: [done], intentIdentifiers: []),
             UNNotificationCategory(identifier: approvalNeededCategory, actions: [], intentIdentifiers: []),
             UNNotificationCategory(identifier: saveFailedCategory, actions: [], intentIdentifiers: []),
+            UNNotificationCategory(identifier: KeepAwakeNotificationID.scheduleOnCategory, actions: [turnOn], intentIdentifiers: []),
+            UNNotificationCategory(identifier: KeepAwakeNotificationID.scheduleOffCategory, actions: [turnOff], intentIdentifiers: []),
+            UNNotificationCategory(identifier: KeepAwakeNotificationID.infoCategory, actions: [], intentIdentifiers: []),
         ])
     }
 
     /// Asks for permission to show alerts and play sounds. Only called once at least one login is
-    /// tracked.
+    /// tracked or Keep Awake needs to notify.
     static func requestAuthorization() async {
         _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
     }

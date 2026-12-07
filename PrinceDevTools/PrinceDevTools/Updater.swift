@@ -15,14 +15,16 @@ final class Updater: NSObject {
     private(set) var isRelaunchPostponed = false
 
     @ObservationIgnored private let coordinator: Coordinator
+    @ObservationIgnored private let keepAwake: KeepAwakeMonitor
     @ObservationIgnored private var controller: SPUStandardUpdaterController?
-    /// Sparkle's go-ahead for a relaunch held back while a batch runs.
+    /// Sparkle's go-ahead for a relaunch held back while a batch runs or Keep Awake is on.
     @ObservationIgnored private var postponedRelaunch: (() -> Void)?
-    /// Waits for the batch to end to invoke `postponedRelaunch`; at most one at a time.
-    @ObservationIgnored private var batchWait: Task<Void, Never>?
+    /// Waits for active work to end to invoke `postponedRelaunch`; at most one at a time.
+    @ObservationIgnored private var busyWait: Task<Void, Never>?
 
-    init(coordinator: Coordinator) {
+    init(coordinator: Coordinator, keepAwake: KeepAwakeMonitor) {
         self.coordinator = coordinator
+        self.keepAwake = keepAwake
         super.init()
         controller = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: self, userDriverDelegate: self)
     }
@@ -41,12 +43,12 @@ final class Updater: NSObject {
         if wasPostponed { updateVersion = nil }
     }
 
-    /// Lets Sparkle relaunch, once, as soon as no batch runs, replacing any earlier wait.
-    private func relaunchWhenTheBatchEnds() {
-        batchWait?.cancel()
-        batchWait = Task { [weak self, coordinator] in
-            let isBatchRunning = Observations { coordinator.isBatchRunning }
-            for await running in isBatchRunning where !running {
+    /// Lets Sparkle relaunch, once, as soon as no batch runs and Keep Awake is off.
+    private func relaunchWhenIdle() {
+        busyWait?.cancel()
+        busyWait = Task { [weak self, coordinator, keepAwake] in
+            let isBusy = Observations { coordinator.isBatchRunning || keepAwake.isOn }
+            for await busy in isBusy where !busy {
                 guard !Task.isCancelled, let self else { return }
                 let relaunch = postponedRelaunch
                 let wasPostponed = isRelaunchPostponed
@@ -62,8 +64,8 @@ final class Updater: NSObject {
     }
 
     private func endPostponement() {
-        batchWait?.cancel()
-        batchWait = nil
+        busyWait?.cancel()
+        busyWait = nil
         postponedRelaunch = nil
     }
 }
@@ -74,11 +76,11 @@ extension Updater: SPUUpdaterDelegate {
         shouldPostponeRelaunchForUpdate item: SUAppcastItem,
         untilInvokingBlock installHandler: @escaping () -> Void
     ) -> Bool {
-        guard coordinator.isBatchRunning else { return false }
+        guard coordinator.isBatchRunning || keepAwake.isOn else { return false }
         updateVersion = item.displayVersionString
         isRelaunchPostponed = true
         postponedRelaunch = installHandler
-        relaunchWhenTheBatchEnds()
+        relaunchWhenIdle()
         return true
     }
 

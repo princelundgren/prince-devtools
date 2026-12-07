@@ -30,6 +30,8 @@ final class CloudLoginsMonitor: NSObject, UNUserNotificationCenterDelegate {
     var isSettingsShown = false
     /// Opens the panel directly on the Logins second view (invoked on notification body click while running).
     @ObservationIgnored var openLoginsView: (() -> Void)?
+    /// Handles notification responses belonging to Keep Awake (category + action + launch flag).
+    @ObservationIgnored var handleKeepAwakeNotification: ((String, String, Bool) -> Bool)?
 
     @ObservationIgnored private let runner: PosixProcessRunner
     @ObservationIgnored private let awsCacheDirectory: URL
@@ -174,19 +176,25 @@ final class CloudLoginsMonitor: NSObject, UNUserNotificationCenterDelegate {
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse
     ) async {
+        let categoryIdentifier = response.notification.request.content.categoryIdentifier
         let actionIdentifier = response.actionIdentifier
         let requestIdentifier = response.notification.request.identifier
         let loginIDs = response.notification.request.content.userInfo[SystemNotifier.loginIDsKey] as? [String] ?? []
         await handleNotificationAction(
-            actionIdentifier: actionIdentifier, requestIdentifier: requestIdentifier, loginIDs: loginIDs)
+            categoryIdentifier: categoryIdentifier,
+            actionIdentifier: actionIdentifier,
+            requestIdentifier: requestIdentifier,
+            loginIDs: loginIDs)
     }
 
     // MARK: Private
 
     private func handleNotificationAction(
-        actionIdentifier: String, requestIdentifier: String, loginIDs: [String]
+        categoryIdentifier: String,
+        actionIdentifier: String,
+        requestIdentifier: String,
+        loginIDs: [String]
     ) async {
-        await readyTask?.value
         let isLaunchNotification: Bool
         if launchNotificationID == requestIdentifier {
             launchNotificationID = nil
@@ -197,6 +205,10 @@ final class CloudLoginsMonitor: NSObject, UNUserNotificationCenterDelegate {
         } else {
             isLaunchNotification = false
         }
+        if handleKeepAwakeNotification?(categoryIdentifier, actionIdentifier, isLaunchNotification) == true {
+            return
+        }
+        await readyTask?.value
         let tracked = Set(coordinator.model.state.logins.map(\.id))
         switch notificationAction(actionIdentifier: actionIdentifier, loginIDs: loginIDs) {
         case .logIn(let ids):

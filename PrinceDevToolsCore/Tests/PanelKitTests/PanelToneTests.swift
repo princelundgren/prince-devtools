@@ -15,7 +15,7 @@ final class PanelToneTests: XCTestCase {
     }
 
     func testToneColoursResolve() {
-        for name in ["Blue", "Green", "Yellow", "Red"] {
+        for name in ["Blue", "Green", "Yellow", "Red", "Running", "Accent", "Link"] {
             XCTAssertNotNil(NSColor(named: name, bundle: .module), name)
         }
     }

@@ -54,17 +54,17 @@ struct KeepAwakeRowView: View {
                             .lineLimit(1)
                         Text(subtitle(card: card))
                             .font(.caption)
-                            .foregroundStyle(secondaryText(tone: tone, isAttention: isAttention))
+                            .foregroundStyle(secondaryText(isTinted: isActive || isAttention))
                             .lineLimit(1)
                             .truncationMode(.middle)
                     }
-
-                    Spacer(minLength: 8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
 
                     Text(card.value)
                         .font(.subheadline.weight(isActive ? .medium : .regular))
                         .foregroundStyle(isActive || isAttention ? tone.color : .secondary)
                         .lineLimit(1)
+                        .layoutPriority(1)
 
                     Image(systemName: "chevron.right")
                         .font(.caption.weight(.semibold))
@@ -122,7 +122,7 @@ struct KeepAwakeRowView: View {
         return Color.primary.opacity(hovered ? (colorScheme == .dark ? 0.18 : 0.16) : (colorScheme == .dark ? 0.10 : 0.08))
     }
 
-    private func secondaryText(tone: PanelTone, isAttention: Bool) -> Color {
-        colorScheme == .light && isAttention ? .primary : .secondary
+    private func secondaryText(isTinted: Bool) -> Color {
+        colorScheme == .light && isTinted ? .primary : .secondary
     }
 }

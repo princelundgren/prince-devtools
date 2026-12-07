@@ -83,7 +83,7 @@ public struct HealthMetricsView: View {
                 Text(detail)
                     .font(.caption)
                     .foregroundStyle(secondaryText(for: item.tone))
-                    .lineLimit(1)
+                    .lineLimit(2)
                     .truncationMode(.middle)
             }
             if let gauge = item.gauge {

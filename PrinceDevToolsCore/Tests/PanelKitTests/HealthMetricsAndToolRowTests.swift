@@ -4,7 +4,7 @@ import XCTest
 
 final class HealthMetricsAndToolRowTests: XCTestCase {
     @MainActor
-    func testHealthMetricsViewRendersFourMetrics() {
+    func testHealthMetricsViewChunksTwoColumnsPerRowAndHandlesEdgeCounts() {
         let items = [
             HealthMetricItem(
                 title: "Memory", tone: .green, value: "Green", detail: "Swap 2.6 GB", gauge: nil,
@@ -19,13 +19,21 @@ final class HealthMetricsAndToolRowTests: XCTestCase {
                 title: "Processes", tone: .green, value: "645/4 000", detail: nil, gauge: 0.16,
                 accessibilityLabel: "Processes: 645 of 4 000"),
         ]
-        let view = HealthMetricsView(items: items).frame(width: 288)
-        let renderer = ImageRenderer(content: view)
-        XCTAssertNotNil(renderer.nsImage)
+
+        let twoHeight = ImageRenderer(content: HealthMetricsView(items: Array(items.prefix(2))).frame(width: 288))
+            .nsImage?.size.height ?? 0
+        let fourHeight = ImageRenderer(content: HealthMetricsView(items: items).frame(width: 288))
+            .nsImage?.size.height ?? 0
+        XCTAssertGreaterThan(twoHeight, 0)
+        XCTAssertGreaterThan(fourHeight, twoHeight)
+
+        // Odd and empty item counts render cleanly without crashing.
+        XCTAssertNotNil(ImageRenderer(content: HealthMetricsView(items: Array(items.prefix(3))).frame(width: 288)).nsImage)
+        _ = ImageRenderer(content: HealthMetricsView(items: []).frame(width: 288)).nsImage
     }
 
     @MainActor
-    func testToolRowViewRendersInfoAndAttentionTones() {
+    func testToolRowViewSwapsBadgeSymbolAndAttentionForWarningAndErrorTones() {
         let infoRow = ToolRowView(
             title: "Servers",
             systemImage: "network",
@@ -35,8 +43,15 @@ final class HealthMetricsAndToolRowTests: XCTestCase {
             accessibilityLabel: "Servers: 6 listening",
             action: CardAction(accessibilityHint: "Opens the server list", perform: {})
         )
-        .frame(width: 288)
-
+        let yellowRow = ToolRowView(
+            title: "Logins",
+            systemImage: "person.badge.key",
+            tone: .yellow,
+            value: "1 expiring",
+            detail: "user@example.com",
+            accessibilityLabel: "Logins: 1 expiring",
+            action: CardAction(accessibilityHint: "Opens cloud logins", perform: {})
+        )
         let redRow = ToolRowView(
             title: "Logins",
             systemImage: "person.badge.key",
@@ -46,9 +61,16 @@ final class HealthMetricsAndToolRowTests: XCTestCase {
             accessibilityLabel: "Logins: 1 expired",
             action: CardAction(accessibilityHint: "Opens cloud logins", perform: {})
         )
-        .frame(width: 288)
 
-        XCTAssertNotNil(ImageRenderer(content: infoRow).nsImage)
-        XCTAssertNotNil(ImageRenderer(content: redRow).nsImage)
+        XCTAssertFalse(infoRow.isAttention)
+        XCTAssertEqual(infoRow.badgeSymbol, "network")
+        XCTAssertTrue(yellowRow.isAttention)
+        XCTAssertEqual(yellowRow.badgeSymbol, PanelTone.yellow.symbolName)
+        XCTAssertTrue(redRow.isAttention)
+        XCTAssertEqual(redRow.badgeSymbol, PanelTone.red.symbolName)
+
+        XCTAssertNotNil(ImageRenderer(content: infoRow.frame(width: 288)).nsImage)
+        XCTAssertNotNil(ImageRenderer(content: yellowRow.frame(width: 288)).nsImage)
+        XCTAssertNotNil(ImageRenderer(content: redRow.frame(width: 288)).nsImage)
     }
 }

@@ -58,13 +58,13 @@ public struct ToolRowView: View {
                             .truncationMode(.middle)
                     }
                 }
-
-                Spacer(minLength: 8)
+                .frame(maxWidth: .infinity, alignment: .leading)
 
                 Text(value)
                     .font(.subheadline)
                     .foregroundStyle(valueColor)
                     .lineLimit(1)
+                    .layoutPriority(1)
 
                 Image(systemName: "chevron.right")
                     .font(.caption.weight(.semibold))
@@ -89,11 +89,11 @@ public struct ToolRowView: View {
         .accessibilityAddTraits(.isButton)
     }
 
-    private var isAttention: Bool {
+    var isAttention: Bool {
         tone == .yellow || tone == .red
     }
 
-    private var badgeSymbol: String {
+    var badgeSymbol: String {
         isAttention ? tone.symbolName : systemImage
     }
 

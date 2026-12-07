@@ -6,13 +6,12 @@ import PanelKit
 import SwiftUI
 import SystemHealth
 
-/// The menu bar panel: the messages, the system health cards and the Servers, Containers, Logins
-/// and Keep Awake cards, or one of those tools' second views in their place; and the footer.
+/// The menu bar panel: the messages, the read-only system health box and the Keep Awake, Servers,
+/// Containers and Logins rows, or one of those tools' second views in their place; and the footer.
 struct PanelView: View {
     private static let width: CGFloat = 320
-    /// Second views that render multi-column tables (server list, container list) need more room than the cards.
+    /// Second views that render multi-column tables (server list, container list) need more room than the main panel.
     private static let listWidth: CGFloat = 520
-    private static let cardSpacing: CGFloat = 8
 
     let monitor: HealthMonitor
     let servers: ServerMonitor

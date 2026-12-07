@@ -306,10 +306,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         NSApp.activate()
     }
 
-    /// Add Logins…: opens Settings → Logins with its `+` menu popped open once discovery completes.
+    /// Add Logins…: opens Settings → Cloud Logins (Logins tab) with its `+` menu popped open once discovery completes.
     private func showSettingsOpeningAddMenu() {
         loginsPaneRequest.isAddMenuPending = true
-        showSettings(on: .logins)
+        showSettings(on: .cloudLogins)
     }
 }
 

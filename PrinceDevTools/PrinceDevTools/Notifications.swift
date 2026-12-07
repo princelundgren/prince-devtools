@@ -27,7 +27,7 @@ struct SystemNotifier: Notifying {
     }
 
     /// Asks for permission to show alerts and play sounds. Only called once at least one login is
-    /// tracked or imported.
+    /// tracked.
     static func requestAuthorization() async {
         _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
     }

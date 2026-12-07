@@ -130,8 +130,6 @@ public final class Coordinator {
     public private(set) var lastFailures: [UUID: LoginFailure] = [:]
     /// Why the last save failed; `nil` once a save succeeds.
     public private(set) var saveFailure: String?
-    /// Set after importing from `PrinceClockIn` so the UI can show the one-time quit/Launch-at-Login note.
-    public private(set) var didImportFromPrinceClockIn = false
     /// Invoked whenever a batch pauses on an unapproved custom command or waits for **Done**, so
     /// an open panel can switch to the Logins second view.
     @ObservationIgnored public var onFocusLoginsViewRequested: (@MainActor () -> Void)?
@@ -209,6 +207,8 @@ public final class Coordinator {
             calendar: calendar)
     }
 
+    public var hasCheckableLogins: Bool { isCheckableLoginTracked }
+
     public var canCheckNow: Bool {
         !isChecking && !isCLICheckedLoginRunning && isCheckableLoginTracked
     }
@@ -241,13 +241,6 @@ public final class Coordinator {
         return TrackedWatchKinds(hasAWS: hasAWS, hasGcloud: hasGcloud, hasAzure: hasAzure)
     }
 
-    /// Whether **Import from PrinceClockIn** should be offered (zero tracked logins and a readable
-    /// `PrinceClockIn/state.json` that does not cleanly decode with zero logins).
-    public var canOfferPrinceClockInImport: Bool {
-        guard model.state.logins.isEmpty, let sourceURL = princeClockInStateURL else { return false }
-        return CloudLoginsStore.canOfferPrinceClockInImport(from: sourceURL)
-    }
-
     public let configPaths: ConfigPaths
 
     private var isCheckableLoginTracked: Bool { model.state.logins.contains { $0.kind.isCheckable } }
@@ -265,7 +258,6 @@ public final class Coordinator {
     private let azure: any AzureProfileReading
     private let notifier: any Notifying
     private let approvals: any ApprovalStoring
-    private let princeClockInStateURL: URL?
     private let clock: () -> Date
     private let commands: AsyncStream<QueueCommand>
     private let commandSink: AsyncStream<QueueCommand>.Continuation
@@ -314,7 +306,6 @@ public final class Coordinator {
         notifier: any Notifying,
         approvals: any ApprovalStoring,
         configPaths: ConfigPaths,
-        princeClockInStateURL: URL? = nil,
         clock: @escaping () -> Date = Date.init
     ) {
         var state = CloudLoginsState()
@@ -337,7 +328,6 @@ public final class Coordinator {
         self.notifier = notifier
         self.approvals = approvals
         self.configPaths = configPaths
-        self.princeClockInStateURL = princeClockInStateURL
         self.clock = clock
         (commands, commandSink) = AsyncStream.makeStream(of: QueueCommand.self)
     }
@@ -512,10 +502,6 @@ public final class Coordinator {
         loadNotice = nil
     }
 
-    public func dismissImportReminder() {
-        didImportFromPrinceClockIn = false
-    }
-
     /// Marks the next `refresh()`/`tick()` as the first check after system wake.
     public func systemDidWake() {
         isFirstCheckAfterWake = true
@@ -530,23 +516,6 @@ public final class Coordinator {
     public func confirmPossibleLogin(id: UUID) {
         model.confirmPossibleLogin(id: id)
         saveIfChanged()
-    }
-
-    /// One-click read-only import from standalone `PrinceClockIn/state.json`. Imported custom
-    /// commands stay unapproved until explicitly approved on this Mac.
-    public func importFromPrinceClockIn() throws(PrinceClockInImportError) {
-        guard model.state.logins.isEmpty else { throw .unreadable }
-        guard let sourceURL = princeClockInStateURL else { throw .notFound }
-        let imported = try CloudLoginsStore.importPrinceClockInState(from: sourceURL)
-        model = LoginsModel(state: imported)
-        didImportFromPrinceClockIn = true
-        shouldCheckDueOnNextTick = true
-        let importTime = clock()
-        now = importTime
-        observeAWSCaches(now: importTime)
-        observeGcloudCredentials(now: importTime)
-        observeAzureProfile(now: importTime)
-        save()
     }
 
     /// Discovers untracked CLI logins off the main actor using safe file reads.
@@ -577,19 +546,35 @@ public final class Coordinator {
     /// Tracks `login`. A new custom login's command is auto-approved only when it contains no
     /// characters requiring approval escaping.
     public func addLogin(_ login: Login) {
-        guard self.login(login.id) == nil, CLIIdentifierValidation.isValidLoginKind(login.kind) else { return }
-        model.state.logins.append(login)
-        if case .custom(let command?) = login.kind, !command.isEmpty,
-           shouldAutoApproveEditedCommand(isNewLogin: true, wasApproved: false, newCommand: command)
-        {
-            approvals.approve(loginID: login.id, command: command)
-            approvalRevision &+= 1
+        addLogins([login])
+    }
+
+    /// Tracks each valid new login in `logins`, saving and observing CLI caches once.
+    public func addLogins(_ logins: [Login]) {
+        var addedAWS = false
+        var addedGcloud = false
+        var addedAzure = false
+        var addedAny = false
+        for login in logins {
+            guard self.login(login.id) == nil, CLIIdentifierValidation.isValidLoginKind(login.kind) else { continue }
+            model.state.logins.append(login)
+            addedAny = true
+            if case .custom(let command?) = login.kind, !command.isEmpty,
+               shouldAutoApproveEditedCommand(isNewLogin: true, wasApproved: false, newCommand: command)
+            {
+                approvals.approve(loginID: login.id, command: command)
+                approvalRevision &+= 1
+            }
+            if case .awsSSOSession = login.kind { addedAWS = true }
+            if case .gcloudAccount = login.kind { addedGcloud = true }
+            if case .azureTenant = login.kind { addedAzure = true }
         }
+        guard addedAny else { return }
         let addTime = clock()
         now = addTime
-        if case .awsSSOSession = login.kind { observeAWSCaches(now: addTime) }
-        if case .gcloudAccount = login.kind { observeGcloudCredentials(now: addTime) }
-        if case .azureTenant = login.kind { observeAzureProfile(now: addTime) }
+        if addedAWS { observeAWSCaches(now: addTime) }
+        if addedGcloud { observeGcloudCredentials(now: addTime) }
+        if addedAzure { observeAzureProfile(now: addTime) }
         saveIfChanged()
     }
 

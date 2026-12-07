@@ -50,7 +50,7 @@ single app must not become overwhelming (owner).
   (owner).
 - The later tools; the shell only has to make adding one a new card, message source, Settings pane
   and module, and for a tool with a list, the panel's second view. Cloud Logins is the one wider
-  exception (three Settings panes, right-click menu, quit cleanup wait, Sparkle deferral,
+  exception (right-click menu, quit cleanup wait, Sparkle deferral,
   notification-click navigation, `PanelHostingController` Escape handling, clock/time-zone
   observers, and yellow attention tinting; see `2026-12-06-cloud-logins-design.md`).
 - Watching other users' processes: the process meter counts the current user's, which is the
@@ -215,9 +215,9 @@ single app must not become overwhelming (owner).
 - **Footer** as the Prince popover style: Settings left, Quit right. Sparkle's "update ready" row
   sits where prince-clockin puts it.
 - **Settings in a window**, not inside the popover: thresholds for several tools won't fit a
-  popover. A sidebar pane per tool that has settings (three for Cloud Logins: Logins, Presets and
-  Notifications), plus General (launch at login through `SMAppService.mainApp`, off by default)
-  and About (the version and Check for Updates).
+  popover. A sidebar grouped into **App** (General — launch at login through `SMAppService.mainApp`,
+  off by default — and About — the version and Check for Updates) and **Tools** (one sidebar row per
+  tool that has settings; tools with multiple sub-sections use an internal segmented tab bar).
 - **Units:** disk in decimal GB as Finder counts (`ByteCountFormatStyle` `.file`), memory and swap in
   `.memory` style, each formatted for the user's locale.
 

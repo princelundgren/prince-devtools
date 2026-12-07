@@ -4,9 +4,9 @@ import Observation
 import PanelKit
 import SwiftUI
 
-/// Settings → Logins: tracked logins (drag-to-reorder), + and −, Import from PrinceClockIn when
-/// zero logins are tracked, Setup Guide link, Login timeout, and the selected login's detail form
-/// (including multi-line untruncated custom command editing and explicit Approve Command).
+/// Settings → Cloud Logins → Logins: tracked logins (drag-to-reorder), + and −, Setup Guide link, Login timeout,
+/// and the selected login's detail form (including multi-line untruncated custom command editing
+/// and explicit Approve Command).
 struct LoginsSettingsPane: View {
     let cloudLogins: CloudLoginsMonitor
     let request: LoginsPaneRequest
@@ -17,10 +17,6 @@ struct LoginsSettingsPane: View {
     @State private var addMenu = AddMenuPresenter()
     /// What − asks before removing a login that is in a preset, while it asks.
     @State private var removal: RemoveLoginConfirmation?
-    /// Inline error shown if Import from PrinceClockIn fails.
-    @State private var importError: String?
-    /// Cached result of checking for a readable non-empty `PrinceClockIn/state.json`.
-    @State private var canImportFromPrinceClockIn = false
 
     private var coordinator: Coordinator { cloudLogins.coordinator }
     private var logins: [Login] { coordinator.model.state.logins }
@@ -41,20 +37,16 @@ struct LoginsSettingsPane: View {
                     }
                 }
                 .frame(minHeight: 160)
+                .overlay {
+                    if logins.isEmpty {
+                        ContentUnavailableView(
+                            "No Logins", systemImage: "person.badge.key",
+                            description: Text("Click + to add logins found in your CLI configs or a custom command."))
+                    }
+                }
                 .accessibilityLabel("Logins")
                 VStack(alignment: .leading, spacing: 4) {
                     listButtons
-                    if logins.isEmpty, let importError {
-                        SettingsNote(importError)
-                    }
-                    if coordinator.didImportFromPrinceClockIn {
-                        HStack(alignment: .firstTextBaseline) {
-                            SettingsNote(EmptyPanel.importReminderNote)
-                            Spacer()
-                            Button("Dismiss") { coordinator.dismissImportReminder() }
-                                .controlSize(.small)
-                        }
-                    }
                     SettingsNote(addLoginsNote)
                     Link("Setup Guide", destination: LoginsLinks.setupGuide)
                         .font(.caption)
@@ -95,12 +87,14 @@ struct LoginsSettingsPane: View {
         HStack {
             Text("Logins")
             Spacer()
-            Button("Check Now") {
-                Task { await coordinator.checkNow() }
+            if coordinator.hasCheckableLogins {
+                Button("Check Now") {
+                    Task { await coordinator.checkNow() }
+                }
+                .controlSize(.small)
+                .disabled(!coordinator.canCheckNow)
+                .help(coordinator.checkNowHelp)
             }
-            .controlSize(.small)
-            .disabled(!coordinator.canCheckNow)
-            .help(coordinator.checkNowHelp)
         }
     }
 
@@ -114,14 +108,6 @@ struct LoginsSettingsPane: View {
                 .labelStyle(.iconOnly)
                 .disabled(selected == nil)
                 .help(removeLoginHelp(for: selected))
-            Spacer()
-            if logins.isEmpty, canImportFromPrinceClockIn {
-                Button(EmptyPanel.importButtonTitle) {
-                    importFromPrinceClockIn()
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-            }
         }
         .buttonStyle(.borderless)
     }
@@ -130,20 +116,8 @@ struct LoginsSettingsPane: View {
         CloudLogins.addMenu(found: candidates)
     }
 
-    private func importFromPrinceClockIn() {
-        do {
-            try coordinator.importFromPrinceClockIn()
-            importError = nil
-            canImportFromPrinceClockIn = false
-            selection = coordinator.model.state.logins.first?.id
-        } catch {
-            importError = error.errorDescription ?? error.localizedDescription
-        }
-    }
-
     private func discover() async {
         candidates = nil
-        canImportFromPrinceClockIn = logins.isEmpty && coordinator.canOfferPrinceClockInImport
         let found = await coordinator.discoverCandidates()
         guard !Task.isCancelled else { return }
         candidates = found
@@ -162,6 +136,10 @@ struct LoginsSettingsPane: View {
             let login = candidate.login()
             coordinator.addLogin(login)
             selection = login.id
+        case .addAll(let candidates):
+            let added = candidates.map { $0.login() }
+            coordinator.addLogins(added)
+            selection = added.first?.id
         case .customLogin:
             selection = nil
             isAddingCustomLogin = true
@@ -198,7 +176,7 @@ struct LoginsSettingsPane: View {
     }
 }
 
-/// Deep-link request for Settings → Logins (popping open `+` from Empty state's Add Logins…).
+/// Deep-link request for Settings → Cloud Logins (popping open `+` from Empty state's Add Logins…).
 @MainActor
 @Observable
 final class LoginsPaneRequest {
@@ -441,6 +419,7 @@ final class AddMenuPresenter: NSObject {
         for (index, item) in items.enumerated() {
             if item == .customLogin, index > 0 { menu.addItem(.separator()) }
             menu.addItem(menuItem(for: item, tag: index))
+            if case .addAll = item { menu.addItem(.separator()) }
         }
         let bottom = anchor.isFlipped ? anchor.bounds.maxY : anchor.bounds.minY
         if !menu.popUp(positioning: nil, at: NSPoint(x: anchor.bounds.minX, y: bottom), in: anchor) {
@@ -459,7 +438,7 @@ final class AddMenuPresenter: NSObject {
             return .sectionHeader(title: title)
         case .note(let title):
             return NSMenuItem(title: title, action: nil, keyEquivalent: "")
-        case .found, .customLogin:
+        case .found, .addAll, .customLogin:
             let menuItem = NSMenuItem(title: item.title, action: #selector(chosen), keyEquivalent: "")
             menuItem.target = self
             menuItem.tag = tag

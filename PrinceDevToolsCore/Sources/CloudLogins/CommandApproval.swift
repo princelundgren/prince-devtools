@@ -62,8 +62,8 @@ public protocol ApprovalStoring: Sendable {
 }
 
 /// Approvals kept in `UserDefaults` on this Mac as `[loginID.uuidString: sha256(command)]`, never
-/// in the portable `cloud-logins.json`. Modifying a command on disk or importing a command from
-/// `PrinceClockIn` leaves the digest mismatched or absent so re-approval is required.
+/// in the portable `cloud-logins.json`. Modifying a command on disk leaves the digest mismatched
+/// or absent so re-approval is required.
 public final class UserDefaultsApprovals: ApprovalStoring, @unchecked Sendable {
     public static let defaultsKey = "cloudLogins.approvedCommandDigests"
 

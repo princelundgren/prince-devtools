@@ -19,8 +19,7 @@ PrinceDevTools' fourth tool: tracks cloud CLI login expiry, alerts before sessio
 manual single or sequential batch logins for AWS SSO, Databricks, gcloud, Azure CLI and custom
 commands. It folds standalone `PrinceClockIn`'s feature set (minus the menu bar extras listed in
 Non-goals) into `PrinceDevTools` so a developer runs one menu bar app instead of two, and improves
-on it with direct main-panel actions, inline timer controls and one-click import of an existing
-`PrinceClockIn` setup.
+on it with direct main-panel actions and inline timer controls.
 
 The app's design (`2026-11-24-princedevtools-design.md`) covers the shell; this design governs the
 `CloudLogins` module, its Settings panes, its panel card and second view, its notifications, and
@@ -52,11 +51,6 @@ and fixing standalone PrinceClockIn's main ergonomic limits — lets the user re
   - macOS notifications with an optional **working-hours schedule**, grouped delivery, and
     **Log In** / **Done** notification actions.
 - **Improvements over standalone `PrinceClockIn`:**
-  - **One-click migration:** when PrinceDevTools tracks zero logins and
-    `~/Library/Application Support/PrinceClockIn/state.json` exists and is readable (and does not
-    cleanly decode with zero logins), offer **Import from PrinceClockIn** in the empty state and
-    Settings → Logins to copy logins, presets, session lengths and notification settings in one
-    step.
   - **Main-panel glance and one-click renewal:** the **Logins** card in the 2-column grid shows
     active/due/running state at a glance, and when any login is due the top message area shows one
     summary message with a direct **Log In to N Due** (or **Log In**) button and raises the menu
@@ -171,15 +165,15 @@ A **login** has a display name, a kind, a session length and a timer:
     and the text contains no characters requiring escaping below; if the edited text contains any
     such character (or if an unapproved command is edited), it stays **Not yet approved** and shows
     the read-only escaped preview with **Approve Command** / **Run It** — never approved as a side
-    effect of editing the name or session length. Commands imported from `PrinceClockIn` or
-    modified on disk show **Not yet approved** with the full, untruncated command in a scrollable
+    effect of editing the name or session length. Commands modified on disk show
+    **Not yet approved** with the full, untruncated command in a scrollable
     monospaced view — escaping every Unicode control (`Cc`) character except `\n` and `\r`, and
     every Unicode format (`Cf`) character, including BiDi (`U+061C`, `U+200E–U+200F`,
     `U+202A–U+202E`, `U+2066–U+2069`) and zero-width characters (`U+200B–U+200D`, `U+2060`,
     `U+FEFF`) — before **Run It** / **Not Now**.
 
 **Lazy discovery & file safety:** CLI config discovery runs only when opening the Logins second
-view's empty state or Settings → Logins (never when opening the main panel's card grid). The
+view's empty state or Settings → Cloud Logins (never when opening the main panel's card grid). The
 config-path overrides (`AWS_CONFIG_FILE`, `DATABRICKS_CONFIG_FILE`, `CLOUDSDK_CONFIG`,
 `AZURE_CONFIG_DIR`) are read from the app's own launch environment (launchd's), not the login
 shell's. CLI config files (`~/.aws/config`, `~/.databrickscfg`, `~/.azure/azureProfile.json`) may
@@ -188,7 +182,7 @@ resolved target is a regular file owned by the current user (`fstat`: `S_ISREG`,
 `st_uid == getuid()`, bounded size); `~/.aws/sso/cache/*.json` opens with
 `O_RDONLY | O_NOFOLLOW | O_NONBLOCK` + `fstat` (`S_ISREG`, `st_uid == getuid()`, bounded size);
 `credentials.db` checks `stat` (`S_ISREG`, `st_uid == getuid()`) before `SQLITE_OPEN_READONLY`.
-Every CLI identifier (`<name>`, `<email>`, `<tenantId>`) is validated on discovery, load and import (non-empty, bounded length, no NUL or control characters, no leading
+Every CLI identifier (`<name>`, `<email>`, `<tenantId>`) is validated on discovery and load (non-empty, bounded length, no NUL or control characters, no leading
 `-`, plus email/UUID-or-domain checks for gcloud/Azure).
 
 Session lengths use one list everywhere: 8 hours, 12 hours, 1 day, 3 days, 7 days, **Custom…**
@@ -251,7 +245,7 @@ Session lengths use one list everywhere: 8 hours, 12 hours, 1 day, 3 days, 7 day
   action), so the user chooses **Run It** or **Not Now** beside the escaped command; when a Custom
   login waits for **Done**, it switches to the Logins view and posts a notification with **Done**.
 - **Timeouts and process-group cleanup:** each login has a configurable timeout (Settings pop-up
-  offers 2, 5, 10 or 15 min, default 5 min; a hand-edited or imported value outside those four is
+  offers 2, 5, 10 or 15 min, default 5 min; a hand-edited value outside those four is
   kept and clamped to 2 min–24 h on load, matching `PrinceClockIn`). Every CLI spawns via `posix_spawn` with
   `POSIX_SPAWN_SETPGROUP` (`pgroup = 0`) so timeout or **Cancel All** signals only that CLI's
   process group (`SIGTERM`, then `SIGKILL` 2 seconds later, cancelling the `SIGKILL` timer once
@@ -268,19 +262,21 @@ Session lengths use one list everywhere: 8 hours, 12 hours, 1 day, 3 days, 7 day
 
 - `UNUserNotificationCenter.current().delegate` is installed at launch (needed for
   notification-triggered launches), while `requestAuthorization()` and the "Notifications off"
-  banner check run only once at least one login is tracked or imported.
+  banner check run only once at least one login is tracked.
 - One grouped notification when logins enter their warning window (or at launch / wake /
   working-hours start for ones that passed while asleep or closed), with a **Log In** action that
   starts those logins. Clicking the notification body while the app is running opens the panel
   directly on the Logins second view (hiding Servers/Containers if shown); a click that launches
   the app opens no panel (matching `PrinceClockIn`).
-- Optional **Notification schedule** (working hours + weekdays in Settings → Notifications): holds
+- Optional **Notification schedule** (working hours + weekdays in Settings → Cloud Logins →
+  Notifications): holds
   expiry notifications outside the allowed window and delivers them grouped at the next start.
   Menu bar attention, panel status and live checks never wait for working hours.
 - Custom logins waiting for **Done** or command approval, and state-save failures, post an
   immediate notification.
 - If macOS notification permission is denied (while ≥1 login is tracked), a one-time dismissible
-  banner appears in the Logins view (and permanently in Settings → Notifications) with
+  banner appears in the Logins view (and permanently in Settings → Cloud Logins → Notifications)
+  with
   **Open System Settings…**.
 
 ## Panel and Settings integration
@@ -330,9 +326,10 @@ Session lengths use one list everywhere: 8 hours, 12 hours, 1 day, 3 days, 7 day
 
 ### Second view: Logins
 
-Uses PrinceDevTools' widened second-view layout (520 pt), capped to the screen's `visibleFrame`
-height via `panelListHeights`, with **Back**, title `"Logins"`, and **Check Now** in the header
-(disabled with a reason tooltip when nothing is checkable or a check/login is running):
+Uses PrinceDevTools' standard 320 pt panel width (avoiding a width jump when opening from the
+cards), capped to the screen's `visibleFrame` height via `panelListHeights`, with **Back**, title
+`"Logins"`, and **Check Now** in the header (shown when at least one checkable login is tracked,
+disabled with a reason tooltip while a check or CLI login is running):
 
 1. **Banners** (at most two, highest priority first — a third waits until one clears): State set
    aside (Show in Finder… / Dismiss), Save failed (Try Again), Notifications off (Open System
@@ -355,45 +352,35 @@ height via `panelListHeights`, with **Back**, title `"Logins"`, and **Check Now*
    counts those logins; hidden when `N == 1` because that single due tile's own **Log In** is
    visible directly beside it, and hidden when `N == 0`).
 5. **Presets** section (scrolling past 5 tiles): one tile per preset; clicking starts its batch.
-6. **Empty state** when zero logins are tracked: shows discovered CLI count, **Add Logins…**
-   (opens Settings → Logins with `+` open), and — if
-   `~/Library/Application Support/PrinceClockIn/state.json` exists and is readable (and does not
-   cleanly decode with zero logins) — **Import from PrinceClockIn**.
+6. **Empty state** when zero logins are tracked: shows discovered CLI count and **Add Logins…**
+   (opens Settings → Cloud Logins on the Logins tab with `+` open).
 
 ### Settings window
 
-Adds three panes to `SettingsPane` (preserving `PrinceClockIn`'s commit-on-close `onDisappear` and
-`LoginsPaneRequest` deep-link):
-- **Logins** (`person.badge.key`): tracked list with drag-to-reorder, `+` (`NSMenu` listing
-  discovered untracked logins + Custom Login…), `−` (confirming if in presets), **Check Now**,
-  **Import from PrinceClockIn** (shown only when zero logins are tracked and `state.json` exists
-  and is readable, hiding if it cleanly decodes with zero logins), Setup Guide link to `README.md`
-  ("Set up your logins"), Login timeout pop-up, and the selected login's detail form (Name, Session
-  length, Custom command with plaintext warning and explicit **Approve Command** when unapproved).
-- **Presets** (`list.bullet`): create, rename, reorder and edit ordered login sets.
-- **Notifications** (`bell`): warning lead time (default 30 min), notification schedule (working
+Adds one **Cloud Logins** (`person.badge.key`) entry under **Tools** in `SettingsPane`, with a
+segmented tab bar switching between three sub-panes (preserving `PrinceClockIn`'s commit-on-close
+`onDisappear` and `LoginsPaneRequest` deep-link):
+- **Logins**: tracked list with drag-to-reorder and empty-state placeholder,
+  `+` (`NSMenu` listing **Add All N Found** when multiple untracked logins are discovered, each
+  discovered untracked login, and Custom Login…), `−` (confirming if in presets), **Check Now**
+  (when at least one checkable login is tracked), Setup Guide link to `README.md` ("Set up your
+  logins"), Login timeout pop-up, and the selected login's detail form (Name, Session length,
+  Custom command with plaintext warning and explicit **Approve Command** when unapproved).
+- **Presets**: create, rename, reorder and edit ordered login sets.
+- **Notifications**: warning lead time (default 30 min), notification schedule (working
   hours + weekdays), and notification-permission notice if disabled.
 
-### Persistence and migration
+### Persistence
 
 - Directory `~/Library/Application Support/PrinceDevTools/` is created with mode `0700`. State
   lives at `cloud-logins.json` and is written atomically via a uniquely named temp file in the same
   directory (`cloud-logins.json.<random>.tmp`, `open(..., O_CREAT | O_EXCL | O_WRONLY | O_NOFOLLOW,
   0600)`, retrying on `EEXIST`) + `rename(2)`; stale `cloud-logins.json.*.tmp` files are removed at
-  load. Set-aside backups get a timestamped unique name the same way, isolated from `PrinceClockIn`'s
-  `state.json`.
-- Loading/importing opens the file once with `O_RDONLY | O_NOFOLLOW | O_NONBLOCK`, verifies via
+  load. Set-aside backups get a timestamped unique name the same way.
+- Loading opens the file once with `O_RDONLY | O_NOFOLLOW | O_NONBLOCK`, verifies via
   `fstat` (`S_ISREG`, `st_uid == getuid()`, `st_size <= 1 MiB`), clamps `sessionLength`
   (`1 min–1 year`), `warningLeadTime` (`1 min–24 h`, default 30 min) and `loginTimeout`
   (`2 min–24 h`), caps login/preset counts, deduplicates IDs, and drops dangling preset references.
-- **Import from PrinceClockIn:** offered only when PrinceDevTools tracks zero logins and
-  `~/Library/Application Support/PrinceClockIn/state.json` exists and is readable (hidden if it
-  cleanly decodes with zero logins, or once any login is tracked; supports both v1 and v2 schemas).
-  On decode or version failure when clicked, shows an inline error without modifying or setting
-  aside `PrinceClockIn`'s file. Immediately starts FSEvents watchers, deadline timer and
-  notification authorization, marks imported Custom commands unapproved until explicitly approved,
-  and shows a brief note reminding the user to quit and disable Launch at Login in standalone
-  `PrinceClockIn` to avoid duplicate notifications.
 
 ## Efficiency
 
@@ -423,8 +410,9 @@ Adds three panes to `SettingsPane` (preserving `PrinceClockIn`'s commit-on-close
 - `PrinceDevTools/PrinceDevTools/PanelView.swift`: add the Logins card (row 4 left in `CardGrid`),
   add `LoginsView` to the second-view router with `panelListHeights`, and support opening directly
   on `LoginsView` from a notification click.
-- `PrinceDevTools/PrinceDevTools/SettingsView.swift`: add Logins, Presets and Notifications to
-  `SettingsPane` and support the `LoginsPaneRequest` deep link.
+- `PrinceDevTools/PrinceDevTools/SettingsView.swift`: group `SettingsPane` into **App** (General,
+  About) and **Tools** (System Health, Cloud Logins), host Logins, Presets and Notifications under
+  Cloud Logins' segmented tab bar, and support the `LoginsPaneRequest` deep link.
 - `PrinceDevTools/PrinceDevTools/StatusItemController.swift`: observe `CloudLogins` messages
   alongside `HealthMonitor`, render the attention icon yellow when only `.yellow` messages are
   present (red when any `.red` message is present), and add the right-click status item `NSMenu`.
@@ -440,7 +428,7 @@ Adds three panes to `SettingsPane` (preserving `PrinceClockIn`'s commit-on-close
 - `PrinceDevTools/project.yml`: add `CloudLogins` product and
   `CODE_SIGN_ENTITLEMENTS: PrinceDevTools/PrinceDevTools.entitlements`.
 - `PrinceDevTools/PrinceDevTools/Info.plist`: add `NSAppleEventsUsageDescription`.
-- `README.md`: add `"Set up your logins"` section for Settings → Logins' Setup Guide link.
+- `README.md`: add `"Set up your logins"` section for Settings → Cloud Logins' Setup Guide link.
 - `.github/workflows/release.yml`: keeps stripping Sparkle's `XPCServices` before re-signing,
   updates the entitlement step to verify exact canonical JSON
   `{"com.apple.security.automation.apple-events":true}` via `plutil -convert json` + `jq -cS '.'`
@@ -469,15 +457,12 @@ Adds three panes to `SettingsPane` (preserving `PrinceClockIn`'s commit-on-close
   `WorkingHours` DST/midnight spans, `Store` `0600` atomic save/set-aside (including
   saving with a leftover temp file present), load rejecting a symlink, a non-regular file, another
   user's file and a file over 1 MiB, clamping of out-of-range lengths and timeouts, count caps,
-  duplicate-ID removal and dangling preset references, v1/v2 `PrinceClockIn` import (valid, empty,
-  corrupt), `TickDeadline`, `panelListHeights`, yellow-only vs red menu bar attention states, and
+  duplicate-ID removal and dangling preset references, `TickDeadline`, `panelListHeights`,
+  yellow-only vs red menu bar attention states, and
   all card / message / tile / preset / VoiceOver wording.
 - **CI / CodeQL:** verify new SwiftUI views build under both Xcode 27.2 (`build-and-test`) and
   Xcode 26.6 / Swift 6.2 (`.github/workflows/codeql.yml`).
 - **Manual checks on a real Mac:**
-  - Import from an existing `PrinceClockIn` state file and verify logins, presets and settings
-    arrive intact while custom commands still require approval and `PrinceClockIn/state.json` is
-    untouched.
   - Run a real AWS SSO login and a multi-login preset sequentially; verify browser opens, timer
     starts, and Cancel All terminates the CLI process group.
   - Run `aws sso login` in a separate terminal and verify FSEvents updates the timer without

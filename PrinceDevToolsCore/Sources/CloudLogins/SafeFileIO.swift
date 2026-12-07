@@ -22,7 +22,7 @@ public struct SafeFileContents: Equatable, Sendable {
     }
 }
 
-/// Default maximum size for state, import and CLI config files: 1 MiB.
+/// Default maximum size for state and CLI config files: 1 MiB.
 public let defaultSafeFileMaxBytes = 1_048_576
 
 /// Opens `url` once with `O_RDONLY | O_NONBLOCK` (plus `O_NOFOLLOW` when `followSymlinks` is

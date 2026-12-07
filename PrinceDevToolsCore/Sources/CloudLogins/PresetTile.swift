@@ -37,7 +37,7 @@ public func presetTile(for preset: Preset, logins: [Login], locale: Locale) -> P
     guard !logins.isEmpty else {
         return PresetTile(
             id: preset.id, title: preset.name, subtitle: "No logins",
-            helpTag: "Add logins to it in Settings → Presets.",
+            helpTag: "Add logins to it in Settings → Cloud Logins → Presets.",
             accessibilityLabel: "\(preset.name) preset, no logins", isEnabled: false)
     }
     let names = logins.map(\.displayName)

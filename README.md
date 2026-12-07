@@ -27,8 +27,8 @@ servers, containers and cloud logins.
   with name, image, runtime, time up and memory, largest first. A click copies the name or image.
 - **Cloud logins**: tracks AWS SSO sessions, Databricks profiles, gcloud accounts, Azure CLI
   tenants and custom commands; notifies before sessions expire (with an optional working-hours
-  schedule); runs manual single or sequential batch logins and presets; and offers one-click
-  import from standalone PrinceClockIn. Completely idle when zero logins are tracked.
+  schedule); and runs manual single or sequential batch logins and presets. Completely idle when
+  zero logins are tracked.
 - **Cheap to run**: no idle CPU, about one wakeup a minute until the panel is first opened, low
   RAM.
 - **Private**: no telemetry, analytics or crash reporting.
@@ -39,7 +39,7 @@ Later tools join the same panel, one at a time, each one you glance at or act on
 
 PrinceDevTools doesn't set up SSO itself, and you don't edit config files by hand for it: it lists
 what each CLI's own setup command wrote. Run the command once in a terminal, then choose the login
-from the `+` menu in Settings → Logins.
+from the `+` menu in Settings → Cloud Logins.
 
 | To track | Run | What the `+` menu lists |
 |---|---|---|

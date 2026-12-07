@@ -104,7 +104,7 @@ final class KeepAwakeTextTests: XCTestCase {
 
         let card = KeepAwakeText.card(controller: controller, changeFailed: false, now: now, calendar: calendar)
         XCTAssertEqual(card.detail, "Helper not registered")
-        XCTAssertEqual(KeepAwakeText.alert(controller: controller, changeFailed: false), .registerHelper(isOn: true))
+        XCTAssertEqual(KeepAwakeText.alert(controller: controller, changeFailed: false), .registerHelper)
     }
 
     func testNotifyOnlyScheduleDoesNotShowAutoOnCopy() {

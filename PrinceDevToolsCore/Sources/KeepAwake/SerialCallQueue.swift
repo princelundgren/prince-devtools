@@ -5,7 +5,7 @@ public struct SerialCallQueue<Call: Sendable>: Sendable {
     /// no caller can forge one and complete a call it wasn't handed.
     public struct Ticket: Sendable {
         public let call: Call
-        fileprivate let number: Int
+        public let number: Int
     }
 
     /// The call that runs now; `nil` while the queue is empty.

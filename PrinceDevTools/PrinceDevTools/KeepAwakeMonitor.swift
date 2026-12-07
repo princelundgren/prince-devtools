@@ -91,6 +91,7 @@ final class KeepAwakeMonitor {
 
     func pick(_ duration: KeepAwakeDuration) {
         changeFailed = false
+        now = Date()
         refreshHelperStatus()
         send(.picked(duration, KeepAwakePowerMonitor.readings()))
     }
@@ -305,6 +306,7 @@ final class KeepAwakeMonitor {
         let needsTick = isPanelShown && controller.isOn && controller.state.timerEnd != nil
         if needsTick {
             guard countdownTimer == nil else { return }
+            now = Date()
             let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
                 MainActor.assumeIsolated { self?.now = Date() }
             }

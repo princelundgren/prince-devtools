@@ -24,12 +24,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private static let settingsFrameName = "Settings"
     /// How long a quit waits for a cancelled login batch to finish before going ahead.
     private static let quitWait: TimeInterval = 3
+    /// Breathing room between the popover and the bottom of the screen's visible frame.
+    private static let popoverMargin: CGFloat = 32
 
     private let monitor: HealthMonitor
     private let servers: ServerMonitor
     private let containers: ContainerMonitor
     private let cloudLogins: CloudLoginsMonitor
     private let updater: Updater
+    private let loginsSession = PanelSession()
+    private let loginsPaneRequest = LoginsPaneRequest()
     private let popover = NSPopover()
     private var statusItem: StatusItemController?
     private var settingsWindow: NSWindow?
@@ -56,7 +60,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.mainMenu = makeMainMenu()
-        statusItem = StatusItemController(monitor: monitor, togglePanel: { [weak self] in self?.togglePanel() })
+        statusItem = StatusItemController(
+            monitor: monitor,
+            cloudLogins: cloudLogins,
+            updater: updater,
+            togglePanel: { [weak self] in self?.togglePanel() },
+            openSettings: { [weak self] in self?.showSettings() })
         setUpPopover()
         observeSleepAndWake()
         monitor.start()
@@ -154,13 +163,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private func setUpPopover() {
         popover.behavior = .transient
         let panel = PanelView(
-            monitor: monitor, servers: servers, containers: containers, updater: updater,
-            openSettings: { [weak self] in self?.showSettings() })
+            monitor: monitor,
+            servers: servers,
+            containers: containers,
+            cloudLogins: cloudLogins,
+            loginsSession: loginsSession,
+            updater: updater,
+            openSettings: { [weak self] in self?.showSettings() },
+            addLogins: { [weak self] in self?.showSettingsOpeningAddMenu() })
         let hosting = PanelHostingController(rootView: panel)
         hosting.sizingOptions = .preferredContentSize
-        hosting.onCancel = { [weak self] in self?.popover.performClose(nil) }
+        hosting.onCancel = { [weak self] in self?.panelCancelled() }
         popover.contentViewController = hosting
         popover.delegate = self
+    }
+
+    /// Escape that no control in the panel took: cancels an open Set Timer while in the Logins
+    /// second view, else closes the popover.
+    private func panelCancelled() {
+        if cloudLogins.isViewShown {
+            let tiles = cloudLogins.coordinator.model.logins(inOrder: loginsSession.order).map(\.id)
+            if case .cancelSetTimer(let id) = escapeResponse(openSetTimer: loginsSession.openSetTimer, tiles: tiles) {
+                loginsSession.closeSetTimer(for: id)
+                return
+            }
+        }
+        popover.performClose(nil)
     }
 
     func popoverWillShow(_ notification: Notification) {
@@ -168,6 +196,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         servers.panelOpened()
         containers.panelOpened()
         cloudLogins.panelOpened()
+        let maximumHeight = statusItem?.button?.window.flatMap { window in
+            window.screen.map { window.frame.minY - $0.visibleFrame.minY - Self.popoverMargin }
+        }
+        loginsSession.open(
+            order: cloudLogins.coordinator.model.state.logins.map(\.id),
+            maximumHeight: maximumHeight.map(Double.init))
+    }
+
+    func popoverDidShow(_ notification: Notification) {
+        loginsSession.didShow()
+        let opening = loginsSession.openings
+        Task { [weak self] in
+            guard let self else { return }
+            await self.cloudLogins.refreshNotificationPermission()
+            guard self.popover.isShown, self.loginsSession.openings == opening else { return }
+            self.loginsSession.permissionRefreshed(
+                showing: self.cloudLogins.isViewShown ? self.cloudLogins.panelBanners : [])
+        }
     }
 
     /// Every close passes here: a click outside, the icon and Settings alike.
@@ -178,6 +224,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         servers.panelClosed()
         containers.panelClosed()
         cloudLogins.panelClosed()
+        if loginsSession.close() { cloudLogins.dismissNotificationsBanner() }
     }
 
     private func togglePanel() {
@@ -229,11 +276,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     }
 
     /// Shows the Settings window in front of other apps: the open one if it is open, else a new
-    /// one, where and at the size the user last left it, else centred at its ideal size.
-    private func showSettings() {
+    /// one, where and at the size the user last left it, else centred at its ideal size, on `pane`
+    /// when specified.
+    private func showSettings(on pane: SettingsPane? = nil) {
+        if let pane { UserDefaults.standard.set(pane.rawValue, forKey: SettingsView.paneKey) }
         popover.performClose(nil)
         if settingsWindow == nil {
-            let hosting = NSHostingController(rootView: SettingsView(monitor: monitor, updater: updater))
+            let hosting = NSHostingController(
+                rootView: SettingsView(
+                    monitor: monitor,
+                    cloudLogins: cloudLogins,
+                    updater: updater,
+                    loginsPaneRequest: loginsPaneRequest))
             // Only the minimum, so the window stays resizable and zoomable above it.
             hosting.sizingOptions = .minSize
             let window = NSWindow(contentViewController: hosting)
@@ -243,10 +297,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             window.setFrameAutosaveName(Self.settingsFrameName)
             window.delegate = self
             settingsWindow = window
+            if !cloudLogins.coordinator.model.state.logins.isEmpty {
+                cloudLogins.coordinator.refresh()
+            }
             cloudLogins.isSettingsShown = true
         }
         settingsWindow?.makeKeyAndOrderFront(nil)
         NSApp.activate()
+    }
+
+    /// Add Logins…: opens Settings → Logins with its `+` menu popped open once discovery completes.
+    private func showSettingsOpeningAddMenu() {
+        loginsPaneRequest.isAddMenuPending = true
+        showSettings(on: .logins)
     }
 }
 
@@ -258,5 +321,6 @@ extension AppDelegate: NSWindowDelegate {
         window.setFrameAutosaveName("")
         settingsWindow = nil
         cloudLogins.isSettingsShown = false
+        loginsPaneRequest.isAddMenuPending = false
     }
 }

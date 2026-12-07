@@ -32,3 +32,11 @@ public enum PanelTone: Sendable {
         }
     }
 }
+
+/// Additional semantic colour tokens from `PanelKit`'s asset catalog, with light, dark and
+/// Increase Contrast variants.
+public enum PanelColor {
+    public static let running = Color("Running", bundle: .module)
+    public static let accent = Color("Accent", bundle: .module)
+    public static let link = Color("Link", bundle: .module)
+}

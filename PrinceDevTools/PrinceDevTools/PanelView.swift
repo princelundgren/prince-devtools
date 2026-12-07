@@ -1,23 +1,29 @@
 import AppKit
+import CloudLogins
 import Containers
 import LocalServers
 import PanelKit
 import SwiftUI
 import SystemHealth
 
-/// The menu bar panel: the messages, the system health cards and the Servers and Containers cards,
-/// or the server or container list in their place; and the footer.
+/// The menu bar panel: the messages, the system health cards and the Servers, Containers and Logins
+/// cards, or one of those tools' second views in their place; and the footer.
 struct PanelView: View {
     private static let width: CGFloat = 320
-    /// The lists' tables need more room than the cards.
+    /// Second views (server list, container list, logins) need more room than the cards.
     private static let listWidth: CGFloat = 520
     private static let cardSpacing: CGFloat = 8
 
     let monitor: HealthMonitor
     let servers: ServerMonitor
     let containers: ContainerMonitor
+    let cloudLogins: CloudLoginsMonitor
+    let loginsSession: PanelSession
     let updater: Updater
     let openSettings: () -> Void
+    /// Add Logins…: opens Settings → Logins with its `+` menu popped open.
+    let addLogins: () -> Void
+    @State private var footerHeight: CGFloat = 0
 
     var body: some View {
         let cards = HealthText.cards(
@@ -27,9 +33,17 @@ struct PanelView: View {
                 ServerListView(monitor: servers)
             } else if containers.isListShown {
                 ContainerListView(monitor: containers)
+            } else if cloudLogins.isViewShown {
+                LoginsView(
+                    cloudLogins: cloudLogins,
+                    session: loginsSession,
+                    chromeHeight: Double(footerHeight) + 42,
+                    addLogins: addLogins)
             } else {
                 MessageArea(
-                    messages: panelMessages(monitor, locale: .current), openActivityMonitor: ActivityMonitor.open)
+                    messages: panelMessages(monitor, cloudLogins: cloudLogins, locale: .current),
+                    openActivityMonitor: ActivityMonitor.open,
+                    extraActions: cloudLoginsMessageActions(cloudLogins, locale: .current))
                 CardGrid(spacing: Self.cardSpacing) {
                     ForEach(cards, id: \.title) { card in
                         CardView(
@@ -38,11 +52,16 @@ struct PanelView: View {
                     }
                     serverCard
                     containerCard
+                    loginsCard
                 }
             }
             PanelFooter(
-                updateVersion: updater.updateVersion, viewUpdate: updater.checkForUpdates,
-                openSettings: openSettings, quit: { NSApplication.shared.terminate(nil) })
+                updateVersion: updater.updateVersion,
+                isRelaunchPostponed: updater.isRelaunchPostponed,
+                viewUpdate: updater.checkForUpdates,
+                openSettings: openSettings,
+                quit: { NSApplication.shared.terminate(nil) })
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { footerHeight = $0 }
         }
         .padding()
         .frame(width: isListShown ? Self.listWidth : Self.width)
@@ -57,7 +76,7 @@ struct PanelView: View {
     }
 
     private var isListShown: Bool {
-        servers.isListShown || containers.isListShown
+        servers.isListShown || containers.isListShown || cloudLogins.isViewShown
     }
 
     private var containerCard: some View {
@@ -66,5 +85,13 @@ struct PanelView: View {
             title: ContainerText.title, tone: containers.scan == nil ? .notKnown : .info, value: card.value,
             detail: card.detail, gauge: nil, accessibilityLabel: card.accessibilityLabel,
             action: CardAction(accessibilityHint: "Opens the container list", perform: containers.showList))
+    }
+
+    private var loginsCard: some View {
+        let card = cloudLogins.coordinator.loginsCard(locale: .current)
+        return CardView(
+            title: LoginsCard.title, tone: panelTone(card.tone), value: card.value,
+            detail: card.detail, gauge: nil, accessibilityLabel: card.accessibilityLabel,
+            action: CardAction(accessibilityHint: "Opens cloud logins", perform: cloudLogins.showView))
     }
 }

@@ -7,7 +7,7 @@ A macOS menu bar app that gathers a developer's everyday status and one-click ac
 panel, in place of a menu bar app for each job.
 
 **Status:** being built; there is no release yet. Its tools are system health, localhost
-servers and containers.
+servers, containers and cloud logins.
 
 ## What it does
 
@@ -16,8 +16,8 @@ servers and containers.
   Mac, and checked minute by minute for any one of your processes that keeps a core busy), free
   disk space, and your process count against the macOS limit, each against a threshold you can
   change in Settings.
-- **When something is red**, a message names the problem and, where a process is behind it, the
-  process most responsible, with an **Open Activity Monitor** button.
+- **When something needs attention**, a message names the problem and, where a process is behind
+  it, the process most responsible, with **Open Activity Monitor** or **Log In** actions.
 - **Localhost servers**: a card counting the servers you started that are listening, and a list
   of them with port, process, pid, folder and time running, marking those whose starting process
   has exited. A click copies the link, name or pid or shows the folder in Finder, and a row's menu
@@ -25,11 +25,40 @@ servers and containers.
 - **Containers**: a card counting the containers running in Docker-compatible runtimes (OrbStack,
   Docker Desktop, Podman, Colima, Rancher Desktop) and the memory they use, and a list of them
   with name, image, runtime, time up and memory, largest first. A click copies the name or image.
+- **Cloud logins**: tracks AWS SSO sessions, Databricks profiles, gcloud accounts, Azure CLI
+  tenants and custom commands; notifies before sessions expire (with an optional working-hours
+  schedule); runs manual single or sequential batch logins and presets; and offers one-click
+  import from standalone PrinceClockIn. Completely idle when zero logins are tracked.
 - **Cheap to run**: no idle CPU, about one wakeup a minute until the panel is first opened, low
   RAM.
 - **Private**: no telemetry, analytics or crash reporting.
 
 Later tools join the same panel, one at a time, each one you glance at or act on with one click.
+
+## Set up your logins
+
+PrinceDevTools doesn't set up SSO itself, and you don't edit config files by hand for it: it lists
+what each CLI's own setup command wrote. Run the command once in a terminal, then choose the login
+from the `+` menu in Settings → Logins.
+
+| To track | Run | What the `+` menu lists |
+|---|---|---|
+| An AWS IAM Identity Center session | `aws configure sso`, giving it an SSO session name | The `[sso-session <name>]` it writes to `~/.aws/config` |
+| A Databricks workspace | `databricks auth login --host <workspace-url>` | The profile it saves to `~/.databrickscfg`, with `auth_type = databricks-cli` |
+| A Databricks account | `databricks auth login --host <account-console-url> --account-id <account-id>` | The account profile it saves |
+| A gcloud user account | `gcloud auth login` | The account, by its email |
+| An Azure CLI tenant | `az login` (or `az login --tenant <tenant>`) | The tenant, by its name |
+
+`aws configure sso` without a session name writes the older profile-only form, which the `+` menu
+doesn't list. Anything else, such as a VPN, a password manager or a CLI not listed here, can be a
+custom login: **Custom Login…** in the `+` menu takes a name, an optional command to run in
+Terminal and a session length.
+
+Each login's **Session length** is how long a sign-in lasts before you must log in again; the
+countdown and the notification are based on it. None of these CLIs reports it, so it comes from
+whoever runs the sign-in: IAM Identity Center's session duration, the Databricks account's OAuth
+token policy, Google Cloud session control or Entra Conditional Access's sign-in frequency. Ask
+your administrator if you don't know yours.
 
 ## Requirements
 

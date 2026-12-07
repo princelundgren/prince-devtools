@@ -1,6 +1,6 @@
 ---
-status: design
-verified: 2026-12-06
+status: building
+verified: 2026-12-07
 governs:
   - PrinceDevToolsCore/Sources/CloudLogins/**
   - PrinceDevToolsCore/Tests/CloudLoginsTests/**
@@ -104,10 +104,10 @@ to `CloudLogins` (owner, 2026-12-06):
    event-triggered validity checks, plus a fixed login-shell invocation (`zsh` or `bash` only,
    with a 5 s timeout, cached once it succeeds) on the first CLI invocation to resolve `PATH`.
    System Health, LocalServers and Containers remain strictly subprocess-free.
-2. **Entitlement:** once Cloud Logins lands, the app adds `com.apple.security.automation.apple-events`
-   and `NSAppleEventsUsageDescription` solely so Custom logins with a command can send a
-   `do script` Apple event to Terminal. `.github/workflows/release.yml` strips Sparkle's
-   `XPCServices` before re-signing, verifies exact canonical entitlement equality
+2. **Entitlement:** the app carries `com.apple.security.automation.apple-events` and
+   `NSAppleEventsUsageDescription` solely so Custom logins with a command can send a `do script`
+   Apple event to Terminal. `.github/workflows/release.yml` strips Sparkle's `XPCServices` before
+   re-signing, verifies exact canonical entitlement equality
    (`{"com.apple.security.automation.apple-events":true}`) on the app bundle, and verifies zero
    entitlements on all remaining nested executables and bundles under `Contents/Frameworks`.
 3. **Notifications:** `CloudLogins` posts macOS notifications for expiring logins, custom logins

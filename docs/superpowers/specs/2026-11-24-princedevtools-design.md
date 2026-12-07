@@ -1,6 +1,6 @@
 ---
 status: building
-verified: 2026-12-06
+verified: 2026-12-07
 governs:
   - PrinceDevTools/**
   - PrinceDevToolsCore/**
@@ -111,12 +111,12 @@ single app must not become overwhelming (owner).
   prince-gemini-pr-review-workflow's README. It runs only when the maintainer adds the
   `gemini-review` label, never gates a merge, and calls the shared workflow at its moving `v1` tag
   like the Claude review's `v2`.
-- **Entitlements:** none until Cloud Logins lands; then
-  `com.apple.security.automation.apple-events` only, for Cloud Logins' custom Terminal commands
-  (owner, 2026-12-06; `2026-12-06-cloud-logins-design.md`). The release strips Sparkle's
-  `XPCServices` before re-signing and verifies the signature, hardened runtime, and that no
-  entitlement (once Cloud Logins lands: only Apple Events on the app bundle and zero entitlements
-  on all remaining nested executables and bundles under `Contents/Frameworks`) is carried.
+- **Entitlements:** `com.apple.security.automation.apple-events` only, for Cloud Logins' custom
+  Terminal commands (owner, 2026-12-06; `2026-12-06-cloud-logins-design.md`). The release strips
+  Sparkle's `XPCServices` before re-signing and verifies the signature, hardened runtime, exact
+  canonical entitlement equality (`{"com.apple.security.automation.apple-events":true}`) on the
+  app bundle, and zero entitlements on all remaining nested executables and bundles under
+  `Contents/Frameworks`.
 - **Releases:** Developer ID signing, `notarytool`, Sparkle feed at
   `https://updates.princelundgren.com/princedevtools/appcast.xml` (the host's prefixes carry no
   hyphen). Sparkle settings as prince-clockin's `Info.plist`: signed feed required, verification
@@ -145,9 +145,9 @@ single app must not become overwhelming (owner).
   message. No text in the menu bar.
 - Opening the app while it runs opens the panel, so a menu bar that hides the icon doesn't lose
   it.
-- **Right-click menu** (once Cloud Logins lands): offers **Log In to N Due** (or **Log In** when
-  `N == 1`, while at least one due login is not currently running or queued), **Install Update
-  <version>…** (when waiting and not postponed), Settings…, Check for Updates… and Quit.
+- **Right-click menu:** offers **Log In to N Due** (or **Log In** when `N == 1`, while at least
+  one due login is not currently running or queued), **Install Update <version>…** (when waiting
+  and not postponed), Settings…, Check for Updates… and Quit.
 
 ### Panel
 

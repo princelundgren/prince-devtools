@@ -1,15 +1,19 @@
+import CloudLogins
 import SwiftUI
 import SystemHealth
 
 /// One pane of the Settings window's sidebar.
 enum SettingsPane: String, CaseIterable, Identifiable {
-    case systemHealth, general, about
+    case systemHealth, logins, presets, notifications, general, about
 
     var id: Self { self }
 
     var title: String {
         switch self {
         case .systemHealth: "System health"
+        case .logins: "Logins"
+        case .presets: "Presets"
+        case .notifications: "Notifications"
         case .general: "General"
         case .about: "About"
         }
@@ -18,6 +22,9 @@ enum SettingsPane: String, CaseIterable, Identifiable {
     var symbolName: String {
         switch self {
         case .systemHealth: "gauge.with.dots.needle.67percent"
+        case .logins: "person.badge.key"
+        case .presets: "list.bullet"
+        case .notifications: "bell"
         case .general: "gearshape"
         case .about: "info.circle"
         }
@@ -33,7 +40,9 @@ struct SettingsView: View {
     static let paneKey = "settingsPane"
 
     let monitor: HealthMonitor
+    let cloudLogins: CloudLoginsMonitor
     let updater: Updater
+    let loginsPaneRequest: LoginsPaneRequest
     @AppStorage(SettingsView.paneKey) private var pane: SettingsPane = .systemHealth
 
     var body: some View {
@@ -45,6 +54,9 @@ struct SettingsView: View {
         } detail: {
             switch pane {
             case .systemHealth: SystemHealthSettingsPane(monitor: monitor)
+            case .logins: LoginsSettingsPane(cloudLogins: cloudLogins, request: loginsPaneRequest)
+            case .presets: PresetsSettingsPane(coordinator: cloudLogins.coordinator)
+            case .notifications: NotificationsSettingsPane(cloudLogins: cloudLogins)
             case .general: GeneralSettingsPane()
             case .about: AboutPane(updater: updater)
             }
@@ -55,5 +67,119 @@ struct SettingsView: View {
     /// The sidebar's selection, which can't be cleared, since a pane is always shown.
     private var paneSelection: Binding<SettingsPane?> {
         Binding(get: { pane }, set: { if let selected = $0 { pane = selected } })
+    }
+}
+
+/// A single-line text field that commits its trimmed text on submit, focus loss, or disappear.
+struct CommitField: View {
+    let title: String
+    let text: String
+    let prompt: String?
+    let focusesOnAppear: Bool
+    let commit: (String) -> Bool
+    @State private var draft: String
+    @FocusState private var isFocused: Bool
+
+    init(
+        _ title: String, text: String, prompt: String? = nil, focusesOnAppear: Bool = false,
+        commit: @escaping (String) -> Bool
+    ) {
+        self.title = title
+        self.text = text
+        self.prompt = prompt
+        self.focusesOnAppear = focusesOnAppear
+        self.commit = commit
+        _draft = State(initialValue: text)
+    }
+
+    var body: some View {
+        TextField(title, text: $draft, prompt: prompt.map { Text($0) })
+            .focused($isFocused)
+            .onSubmit(save)
+            .onChange(of: isFocused) { _, isFocused in
+                if !isFocused { save() }
+            }
+            .onAppear { if focusesOnAppear { isFocused = true } }
+            .onDisappear(perform: save)
+            .onChange(of: text) { _, text in draft = text }
+    }
+
+    private func save() {
+        let trimmed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed == text {
+            draft = text
+        } else if !commit(trimmed) {
+            draft = text
+        } else {
+            draft = trimmed
+        }
+    }
+}
+
+/// A multi-line untruncated text editor for custom commands that commits on focus loss or disappear,
+/// never on every keystroke, so a command is approved and saved only once finished.
+struct CommitCommandEditor: View {
+    let title: String
+    let text: String
+    let prompt: String
+    let commit: (String) -> Void
+    @State private var draft: String
+    @FocusState private var isFocused: Bool
+
+    init(_ title: String, text: String, prompt: String = "Optional", commit: @escaping (String) -> Void) {
+        self.title = title
+        self.text = text
+        self.prompt = prompt
+        self.commit = commit
+        _draft = State(initialValue: text)
+    }
+
+    var body: some View {
+        LabeledContent(title) {
+            TextField(title, text: $draft, prompt: Text(prompt), axis: .vertical)
+                .labelsHidden()
+                .lineLimit(3...6)
+                .font(.body.monospaced())
+                .textFieldStyle(.roundedBorder)
+                .focused($isFocused)
+        }
+        .onChange(of: isFocused) { _, isFocused in
+            if !isFocused { save() }
+        }
+        .onDisappear(perform: save)
+        .onChange(of: text) { _, text in draft = text }
+    }
+
+    private func save() {
+        let trimmed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        draft = trimmed
+        if trimmed != text {
+            commit(trimmed)
+        }
+    }
+}
+
+/// A setting chosen from a short list of durations, stored in `CloudLoginsSettings` in seconds.
+struct DurationPopUp: View {
+    let title: String
+    let listed: [TimeInterval]
+    let value: WritableKeyPath<CloudLoginsSettings, TimeInterval>
+    let coordinator: Coordinator
+
+    var body: some View {
+        let stored = coordinator.model.state.settings[keyPath: value]
+        let selection = Binding<TimeInterval>(
+            get: { stored },
+            set: { duration in
+                var settings = coordinator.model.state.settings
+                settings[keyPath: value] = duration
+                coordinator.updateSettings(settings)
+            })
+        Picker(title, selection: selection) {
+            ForEach(durationOptions(listed, showing: stored), id: \.self) { duration in
+                Text(sessionLengthText(duration)).tag(duration)
+            }
+        }
+        .pickerStyle(.menu)
     }
 }

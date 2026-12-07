@@ -1,18 +1,32 @@
 import SwiftUI
 
-/// The panel's foot: the update row while an update is ready, then Settings on the left and Quit
-/// on the right.
+/// The update row's label for `version`, depending on whether its relaunch waits for a login batch.
+public func panelFooterUpdateText(version: String, isRelaunchPostponed: Bool) -> String {
+    if isRelaunchPostponed {
+        "Version \(version) installs after the logins finish"
+    } else {
+        "Version \(version) is ready"
+    }
+}
+
+/// The panel's foot: the update row while an update is ready (or waiting to relaunch after a login
+/// batch), then Settings on the left and Quit on the right.
 public struct PanelFooter: View {
     private let updateVersion: String?
+    private let isRelaunchPostponed: Bool
     private let viewUpdate: () -> Void
     private let openSettings: () -> Void
     private let quit: () -> Void
 
     public init(
-        updateVersion: String?, viewUpdate: @escaping () -> Void, openSettings: @escaping () -> Void,
+        updateVersion: String?,
+        isRelaunchPostponed: Bool = false,
+        viewUpdate: @escaping () -> Void,
+        openSettings: @escaping () -> Void,
         quit: @escaping () -> Void
     ) {
         self.updateVersion = updateVersion
+        self.isRelaunchPostponed = isRelaunchPostponed
         self.viewUpdate = viewUpdate
         self.openSettings = openSettings
         self.quit = quit
@@ -23,9 +37,12 @@ public struct PanelFooter: View {
             if let updateVersion {
                 Divider()
                 HStack {
-                    Text("Version \(updateVersion) is ready")
+                    Text(panelFooterUpdateText(version: updateVersion, isRelaunchPostponed: isRelaunchPostponed))
+                        .fixedSize(horizontal: false, vertical: true)
                     Spacer()
-                    Button("View…", action: viewUpdate)
+                    if !isRelaunchPostponed {
+                        Button("View…", action: viewUpdate)
+                    }
                 }
             }
             Divider()

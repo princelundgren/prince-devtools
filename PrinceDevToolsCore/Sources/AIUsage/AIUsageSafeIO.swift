@@ -12,6 +12,8 @@ enum KeychainReadResult: Equatable, Sendable {
 /// rejects FIFOs/devices, foreign-owned files, control characters in paths, and oversized payloads.
 enum AIUsageSafeIO {
     static let maxCredentialBytes = 1_048_576 // 1 MiB
+    /// Serializes Keychain reads because `SecKeychainSetUserInteractionAllowed` is process-global.
+    private static let keychainLock = NSLock()
 
     /// Validates a user-supplied custom path: rejects control characters, expands `~`, requires an
     /// absolute path, and normalizes trailing slashes.
@@ -78,12 +80,12 @@ enum AIUsageSafeIO {
 
     /// Reads a generic-password item from the macOS Keychain.
     ///
-    /// On file-based `login.keychain-db`, `kSecUseAuthenticationUISkip` suppresses legacy ACL
-    /// password dialogs by omitting ACL-protected items (returning `errSecItemNotFound`). When
-    /// `allowInteraction` is `false`, we first probe item metadata (`kSecReturnAttributes`, which
-    /// never prompts) and then attempt a silent data read with `kSecUseAuthenticationUISkip` so
-    /// background refreshes never pop a password dialog yet still distinguish missing items from
-    /// items needing one-time user approval.
+    /// On file-based `login.keychain-db`, neither `kSecUseAuthenticationUISkip` nor
+    /// `LAContext.interactionNotAllowed` suppresses the legacy ACL password dialog for items owned
+    /// by another app. `SecKeychainSetUserInteractionAllowed(false)` (serialized via `keychainLock`
+    /// because it is process-global) suppresses the dialog immediately and returns `errSecAuthFailed`
+    /// (`-25293`) or `errSecInteractionNotAllowed` (`-25308`) when approval is required, while
+    /// returning `errSecSuccess` when the app is already trusted.
     static func readKeychainItem(
         service: String,
         account: String? = nil,
@@ -102,24 +104,25 @@ enum AIUsageSafeIO {
             var existsQuery = base
             existsQuery[kSecReturnAttributes as String] = true
             var attrs: AnyObject?
-            let existsStatus = SecItemCopyMatching(existsQuery as CFDictionary, &attrs)
-            guard existsStatus == errSecSuccess else {
+            guard SecItemCopyMatching(existsQuery as CFDictionary, &attrs) == errSecSuccess else {
                 return .notFound
             }
 
             var silentQuery = base
             silentQuery[kSecReturnData as String] = true
-            // Suppress legacy login.keychain-db ACL prompts without combining mutually
-            // exclusive kSecUseAuthenticationContext and kSecUseAuthenticationUI keys.
-            silentQuery[kSecUseAuthenticationUI as String] = kSecUseAuthenticationUISkip
 
             var result: AnyObject?
-            let status = SecItemCopyMatching(silentQuery as CFDictionary, &result)
+            let status: OSStatus = keychainLock.withLock {
+                var previous: DarwinBoolean = true
+                _ = SecKeychainGetUserInteractionAllowed(&previous)
+                _ = SecKeychainSetUserInteractionAllowed(false)
+                defer { _ = SecKeychainSetUserInteractionAllowed(previous.boolValue) }
+                return SecItemCopyMatching(silentQuery as CFDictionary, &result)
+            }
             if status == errSecSuccess, let data = result as? Data {
                 return .data(data)
             }
-            if status == errSecItemNotFound
-                || status == errSecInteractionNotAllowed
+            if status == errSecInteractionNotAllowed
                 || status == errSecAuthFailed
                 || status == errSecUserCanceled
             {
@@ -131,7 +134,10 @@ enum AIUsageSafeIO {
         var interactiveQuery = base
         interactiveQuery[kSecReturnData as String] = true
         var result: AnyObject?
-        let status = SecItemCopyMatching(interactiveQuery as CFDictionary, &result)
+        let status: OSStatus = keychainLock.withLock {
+            _ = SecKeychainSetUserInteractionAllowed(true)
+            return SecItemCopyMatching(interactiveQuery as CFDictionary, &result)
+        }
         if status == errSecInteractionNotAllowed || status == errSecAuthFailed || status == errSecUserCanceled {
             return .interactionRequired
         }

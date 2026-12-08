@@ -181,7 +181,7 @@ public struct KiroUsageFetcher: Sendable {
             "SELECT value FROM auth_kv WHERE key = 'kirocli:odic:token'",
             "SELECT value FROM auth_kv WHERE key = 'kirocli:social:token'",
             "SELECT value FROM auth_kv WHERE key = 'kirocli:external-idp:token'",
-            "SELECT value FROM auth_kv WHERE key LIKE 'kirocli:%:token'",
+            "SELECT value FROM auth_kv WHERE key LIKE 'kirocli:%:token' ORDER BY key",
         ]
         var resolvedToken: String?
         for sql in tokenQueries {
@@ -284,7 +284,7 @@ public struct KiroUsageFetcher: Sendable {
 
         let planUsed = totalUsed - overageUsed
         let planPercent = min(max((planUsed / planLimit) * 100.0, 0), 100)
-        let resetsAt = resetDate(credit.nextDateReset ?? response.nextDateReset)
+        let resetsAt = resetDate(credit.nextDateReset) ?? resetDate(response.nextDateReset)
 
         var windows: [AIUsageWindow] = [
             AIUsageWindow(

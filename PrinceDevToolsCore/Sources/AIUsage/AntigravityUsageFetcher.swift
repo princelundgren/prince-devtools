@@ -389,7 +389,7 @@ public struct AntigravityUsageFetcher: Sendable {
                 label: label,
                 modelID: modelID,
                 remainingFraction: min(max(fraction, 0), 1),
-                resetTime: parseISO8601(config.quotaInfo?.resetTime))
+                resetTime: AIUsageSafeIO.parseISO8601(config.quotaInfo?.resetTime))
         }
         let windows = groupIntoWindows(models)
         let planName = userStatus.userTier?.preferredName ?? userStatus.planStatus?.planInfo?.preferredName
@@ -415,7 +415,7 @@ public struct AntigravityUsageFetcher: Sendable {
                     id: bucket.bucketId ?? "\(groupIndex)-\(bucketIndex)-\(groupTitle)-\(windowSuffix)",
                     label: label,
                     usedPercent: (1.0 - clamped) * 100.0,
-                    resetsAt: parseISO8601(bucket.resetTime)))
+                    resetsAt: AIUsageSafeIO.parseISO8601(bucket.resetTime)))
             }
         }
         return windows
@@ -457,7 +457,7 @@ public struct AntigravityUsageFetcher: Sendable {
                 label: entry.displayName ?? modelID,
                 modelID: modelID,
                 remainingFraction: min(max(fraction, 0), 1),
-                resetTime: parseISO8601(entry.quotaInfo?.resetTime))
+                resetTime: AIUsageSafeIO.parseISO8601(entry.quotaInfo?.resetTime))
         }
         return groupIntoWindows(models)
     }
@@ -650,16 +650,6 @@ public struct AntigravityUsageFetcher: Sendable {
             }
         }
         return listeners
-    }
-
-    private static func parseISO8601(_ value: String?) -> Date? {
-        guard let value, !value.isEmpty else { return nil }
-        let withFraction = ISO8601DateFormatter()
-        withFraction.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let date = withFraction.date(from: value) { return date }
-        let plain = ISO8601DateFormatter()
-        plain.formatOptions = [.withInternetDateTime]
-        return plain.date(from: value)
     }
 
     // MARK: - Internal types

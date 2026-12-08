@@ -603,6 +603,35 @@ struct AIUsageTests {
         #expect(windows[0].resetsAt == earlier)
     }
 
+    @Test("Claude parseRetryAfter parses HTTP-date and caps both formats at 24 hours")
+    func claudeRetryAfterParsingAndCap() {
+        let now = Date(timeIntervalSince1970: 1_796_700_000) // 2026-12-08T03:20:00Z
+        let url = URL(string: "https://api.anthropic.com/api/oauth/usage")!
+
+        let hugeSeconds = makeHTTPResponse(url: url, statusCode: 429, headers: ["Retry-After": "9999999"])
+        #expect(ClaudeUsageFetcher.parseRetryAfter(response: hugeSeconds, now: now) == now.addingTimeInterval(86_400))
+
+        let httpDate = makeHTTPResponse(url: url, statusCode: 429, headers: ["Retry-After": "Tue, 08 Dec 2026 04:20:00 GMT"])
+        #expect(ClaudeUsageFetcher.parseRetryAfter(response: httpDate, now: now) == now.addingTimeInterval(3600))
+
+        let farFutureDate = makeHTTPResponse(url: url, statusCode: 429, headers: ["Retry-After": "Wed, 16 Dec 2026 03:20:00 GMT"])
+        #expect(ClaudeUsageFetcher.parseRetryAfter(response: farFutureDate, now: now) == now.addingTimeInterval(86_400))
+    }
+
+    @Test("AIUsageText.card renders non-loaded status states in priority order")
+    func cardNonLoadedStates() {
+        let settings = AIUsageSettings()
+        let disabled = AIAccountConfig(provider: .claude, label: "Default", isEnabled: false)
+        let enabled = AIAccountConfig(provider: .claude, label: "Default", isEnabled: true)
+
+        #expect(AIUsageText.card(statuses: [AIAccountStatus(config: disabled)], settings: settings, isRefreshing: false).value == "Off")
+        #expect(AIUsageText.card(statuses: [AIAccountStatus(config: enabled, state: .loading)], settings: settings, isRefreshing: false).value == "Checking…")
+        #expect(AIUsageText.card(statuses: [AIAccountStatus(config: enabled, state: .needsKeychainAccess)], settings: settings, isRefreshing: false).value == "Unlock")
+        #expect(AIUsageText.card(statuses: [AIAccountStatus(config: enabled, state: .needsSignIn("Sign in"))], settings: settings, isRefreshing: false).value == "Sign in")
+        #expect(AIUsageText.card(statuses: [AIAccountStatus(config: enabled, state: .notConfigured)], settings: settings, isRefreshing: false).value == "Not set up")
+        #expect(AIUsageText.card(statuses: [AIAccountStatus(config: enabled, state: .error("Failed"))], settings: settings, isRefreshing: false).value == "Unavailable")
+    }
+
     // MARK: - Helpers
 
     private func createKiroTestDB(at url: URL, tokenJSON: String, profileJSON: String) throws {

@@ -19,6 +19,8 @@ final class AIUsageMonitor {
     private var timer: Timer?
     private var refreshTask: Task<Void, Never>?
     private var isSleeping = false
+    private var isUnlockingKeychain = false
+    private var pendingRefreshAfterUnlock = false
 
     private(set) var settings: AIUsageSettings
     private(set) var statuses: [AIAccountStatus]
@@ -44,6 +46,7 @@ final class AIUsageMonitor {
 
     func sleep() {
         isSleeping = true
+        pendingRefreshAfterUnlock = false
         timer?.invalidate()
         timer = nil
         cancelInFlightRefresh()
@@ -82,12 +85,13 @@ final class AIUsageMonitor {
     /// User-initiated Keychain unlock for a Claude or Antigravity account whose Keychain entry
     /// requires one-time approval.
     func unlockKeychain(for accountID: UUID) {
-        guard !isSleeping, !isRefreshing,
+        guard !isSleeping, !isRefreshing, !isUnlockingKeychain,
               let account = settings.accounts.first(where: { $0.id == accountID }),
               account.provider != .kiro
         else { return }
         cancelInFlightRefresh()
         isRefreshing = true
+        isUnlockingKeychain = true
         let claude = claudeFetcher
         let antigravity = antigravityFetcher
         refreshTask = Task { [weak self] in
@@ -113,15 +117,23 @@ final class AIUsageMonitor {
             case .kiro:
                 return
             }
-            guard !Task.isCancelled, let self else { return }
+            guard let self else { return }
+            self.isUnlockingKeychain = false
+            self.isRefreshing = false
+            guard !Task.isCancelled else {
+                self.pendingRefreshAfterUnlock = false
+                return
+            }
             if let index = self.statuses.firstIndex(where: { $0.id == accountID }) {
                 self.applyOutcome(at: index, state: newState, snapshot: snapshot)
             }
             if snapshot != nil {
                 self.lastRefreshAt = Date()
             }
-            self.isRefreshing = false
-            if self.statuses.contains(where: { $0.config.isEnabled && $0.state == .idle }) {
+            let shouldRefresh = self.pendingRefreshAfterUnlock
+                || self.statuses.contains(where: { $0.config.isEnabled && $0.state == .idle })
+            self.pendingRefreshAfterUnlock = false
+            if shouldRefresh && !self.isSleeping {
                 self.refresh(force: false)
             }
         }
@@ -229,6 +241,10 @@ final class AIUsageMonitor {
 
     private func refresh(force: Bool, restartIfRefreshing: Bool = false) {
         guard !isSleeping else { return }
+        if isUnlockingKeychain {
+            pendingRefreshAfterUnlock = true
+            return
+        }
         if !force, !restartIfRefreshing, isRefreshing { return }
         cancelInFlightRefresh()
 

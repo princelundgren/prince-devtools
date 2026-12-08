@@ -187,28 +187,28 @@ public struct ClaudeUsageFetcher: Sendable {
                 id: "five_hour",
                 label: "5h session",
                 usedPercent: pct,
-                resetsAt: parseISO8601(fiveHour.resetsAt)))
+                resetsAt: AIUsageSafeIO.parseISO8601(fiveHour.resetsAt)))
         }
         if let sevenDay = decoded.sevenDay, let pct = sevenDay.utilization {
             windows.append(AIUsageWindow(
                 id: "seven_day",
                 label: "7d weekly",
                 usedPercent: pct,
-                resetsAt: parseISO8601(sevenDay.resetsAt)))
+                resetsAt: AIUsageSafeIO.parseISO8601(sevenDay.resetsAt)))
         }
         if let sonnet = decoded.sevenDaySonnet, let pct = sonnet.utilization {
             windows.append(AIUsageWindow(
                 id: "seven_day_sonnet",
                 label: "7d Sonnet",
                 usedPercent: pct,
-                resetsAt: parseISO8601(sonnet.resetsAt)))
+                resetsAt: AIUsageSafeIO.parseISO8601(sonnet.resetsAt)))
         }
         if let opus = decoded.sevenDayOpus, let pct = opus.utilization {
             windows.append(AIUsageWindow(
                 id: "seven_day_opus",
                 label: "7d Opus",
                 usedPercent: pct,
-                resetsAt: parseISO8601(opus.resetsAt)))
+                resetsAt: AIUsageSafeIO.parseISO8601(opus.resetsAt)))
         }
         return windows
     }
@@ -227,16 +227,6 @@ public struct ClaudeUsageFetcher: Sendable {
         formatter.dateFormat = "EEE',' dd MMM yyyy HH':'mm':'ss zzz"
         guard let date = formatter.date(from: raw) else { return nil }
         return min(date, now.addingTimeInterval(86_400))
-    }
-
-    private static func parseISO8601(_ value: String?) -> Date? {
-        guard let value, !value.isEmpty else { return nil }
-        let withFraction = ISO8601DateFormatter()
-        withFraction.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let date = withFraction.date(from: value) { return date }
-        let plain = ISO8601DateFormatter()
-        plain.formatOptions = [.withInternetDateTime]
-        return plain.date(from: value)
     }
 
     private struct OAuthUsageResponse: Decodable {

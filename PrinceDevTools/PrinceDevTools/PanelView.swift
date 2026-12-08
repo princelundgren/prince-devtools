@@ -7,13 +7,13 @@ import PanelKit
 import SwiftUI
 import SystemHealth
 
-/// The menu bar panel: the messages, the read-only system health box and the Keep Awake, Servers,
-/// Containers, Logins and AI Usage rows, or one of those tools' second views in their place; and
-/// the footer.
+/// The menu bar panel: a uniform 520 pt Control Center bento layout (a 1×4 read-only System Health
+/// strip on top, tactile Controls on the left and a calm grouped Monitors list on the right), or
+/// one of the tools' second views in its place, plus an update banner only while a Sparkle update
+/// is ready.
 struct PanelView: View {
-    private static let width: CGFloat = 320
-    /// Second views that render multi-column tables (server list, container list) need more room than the main panel.
-    private static let listWidth: CGFloat = 520
+    private static let width: CGFloat = 520
+    private static let controlsColumnWidth: CGFloat = 216
 
     let monitor: HealthMonitor
     let servers: ServerMonitor
@@ -23,17 +23,17 @@ struct PanelView: View {
     let aiUsage: AIUsageMonitor
     let loginsSession: PanelSession
     let updater: Updater
-    let openSettings: () -> Void
     /// Add Logins…: opens Settings → Cloud Logins (Logins tab) with its `+` menu popped open.
     let addLogins: () -> Void
     /// Add Account…: opens Settings → AI Usage directly.
     let openAIUsageSettings: () -> Void
-    @State private var footerHeight: CGFloat = 0
+    @State private var updateBannerHeight: CGFloat = 0
 
     var body: some View {
         let cards = HealthText.cards(
             monitor.readings, monitor.status, windowMinutes: monitor.settings.cpuWindowMinutes, locale: .current)
-        VStack(alignment: .leading, spacing: 10) {
+        let loginsChromeHeight = updater.updateVersion == nil ? 32.0 : Double(updateBannerHeight) + 44.0
+        VStack(alignment: .leading, spacing: 12) {
             if servers.isListShown {
                 ServerListView(monitor: servers)
             } else if containers.isListShown {
@@ -42,19 +42,61 @@ struct PanelView: View {
                 LoginsView(
                     cloudLogins: cloudLogins,
                     session: loginsSession,
-                    chromeHeight: Double(footerHeight) + 42,
+                    chromeHeight: loginsChromeHeight,
                     addLogins: addLogins)
             } else if keepAwake.isViewShown {
                 KeepAwakeView(keepAwake: keepAwake)
             } else if aiUsage.isViewShown {
                 AIUsageView(aiUsage: aiUsage, openAIUsageSettings: openAIUsageSettings)
             } else {
-                MessageArea(
-                    messages: panelMessages(
-                        monitor, cloudLogins: cloudLogins, keepAwake: keepAwake, aiUsage: aiUsage, locale: .current),
-                    openActivityMonitor: ActivityMonitor.open,
-                    extraActions: panelMessageActions(cloudLogins: cloudLogins, keepAwake: keepAwake, locale: .current))
-                HealthMetricsView(items: cards.map { card in
+                systemHealthSection(cards: cards)
+                bentoColumns
+            }
+            if let updateVersion = updater.updateVersion {
+                updateBanner(version: updateVersion)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { updateBannerHeight = $0 }
+            }
+        }
+        .padding()
+        .frame(width: Self.width)
+    }
+
+    private func updateBanner(version: String) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Divider()
+            HStack {
+                Text(panelFooterUpdateText(version: version, isRelaunchPostponed: updater.isRelaunchPostponed))
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer()
+                if !updater.isRelaunchPostponed {
+                    Button("View…", action: updater.checkForUpdates)
+                }
+            }
+        }
+    }
+
+    private func systemHealthSection(cards: [HealthCard]) -> some View {
+        let showsActivityMonitor = monitor.status.messages.contains(where: \.opensActivityMonitor)
+        return VStack(alignment: .leading, spacing: 6) {
+            PanelSectionHeader("SYSTEM") {
+                if showsActivityMonitor {
+                    Button(action: ActivityMonitor.open) {
+                        HStack(spacing: 3) {
+                            Text("Activity Monitor")
+                            Image(systemName: "arrow.up.forward")
+                                .font(.caption2.weight(.semibold))
+                                .accessibilityHidden(true)
+                        }
+                        .font(.caption)
+                        .foregroundStyle(PanelColor.link)
+                    }
+                    .buttonStyle(.plain)
+                    .pointerStyle(.link)
+                    .accessibilityHint("Opens Activity Monitor")
+                }
+            }
+            HealthMetricsView(
+                items: cards.map { card in
                     HealthMetricItem(
                         title: card.title,
                         tone: panelTone(card.state),
@@ -62,25 +104,34 @@ struct PanelView: View {
                         detail: card.detail,
                         gauge: card.gauge,
                         accessibilityLabel: card.accessibilityLabel)
-                })
-                VStack(spacing: 6) {
+                },
+                notes: healthStripNotes(monitor, locale: .current))
+        }
+    }
+
+    private var bentoColumns: some View {
+        HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 6) {
+                PanelSectionHeader("CONTROLS")
+                VStack(spacing: 8) {
                     KeepAwakeRowView(keepAwake: keepAwake)
+                    LoginsControlCard(cloudLogins: cloudLogins)
+                }
+            }
+            .frame(width: Self.controlsColumnWidth)
+
+            VStack(alignment: .leading, spacing: 6) {
+                PanelSectionHeader("MONITORS")
+                ToolGroupView {
                     serverRow
+                    ToolGroupDivider()
                     containerRow
-                    loginsRow
+                    ToolGroupDivider()
                     aiUsageRow
                 }
             }
-            PanelFooter(
-                updateVersion: updater.updateVersion,
-                isRelaunchPostponed: updater.isRelaunchPostponed,
-                viewUpdate: updater.checkForUpdates,
-                openSettings: openSettings,
-                quit: { NSApplication.shared.terminate(nil) })
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { footerHeight = $0 }
+            .frame(maxWidth: .infinity)
         }
-        .padding()
-        .frame(width: isListShown ? Self.listWidth : Self.width)
     }
 
     private var serverRow: some View {
@@ -95,10 +146,6 @@ struct PanelView: View {
             action: CardAction(accessibilityHint: "Opens the server list", perform: servers.showList))
     }
 
-    private var isListShown: Bool {
-        servers.isListShown || containers.isListShown
-    }
-
     private var containerRow: some View {
         let card = ContainerText.card(containers.scan, locale: .current)
         return ToolRowView(
@@ -109,18 +156,6 @@ struct PanelView: View {
             detail: card.detail,
             accessibilityLabel: card.accessibilityLabel,
             action: CardAction(accessibilityHint: "Opens the container list", perform: containers.showList))
-    }
-
-    private var loginsRow: some View {
-        let card = cloudLogins.coordinator.loginsCard(locale: .current)
-        return ToolRowView(
-            title: LoginsCard.title,
-            systemImage: "person.badge.key",
-            tone: panelTone(card.tone),
-            value: card.value,
-            detail: card.detail,
-            accessibilityLabel: card.accessibilityLabel,
-            action: CardAction(accessibilityHint: "Opens cloud logins", perform: cloudLogins.showView))
     }
 
     private var aiUsageRow: some View {
@@ -136,5 +171,103 @@ struct PanelView: View {
             detail: card.detail,
             accessibilityLabel: card.accessibilityLabel,
             action: CardAction(accessibilityHint: "Opens AI usage", perform: aiUsage.showView))
+    }
+}
+
+/// Tactile control card for Cloud Logins: shows status and opens `LoginsView`, with an inline
+/// **Log In** button whenever one or more due sessions can be logged in right away.
+private struct LoginsControlCard: View {
+    let cloudLogins: CloudLoginsMonitor
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var isHovered = false
+
+    var body: some View {
+        let card = cloudLogins.coordinator.loginsCard(locale: .current)
+        let messages = cloudLogins.coordinator.panelMessages(locale: .current)
+        let dueMessage = messages.first { $0.actionTitle != nil && !$0.actionLoginIDs.isEmpty }
+        let errorMessage = messages.first { $0.tone == .red && $0.actionTitle == nil }
+        let tone: PanelTone = errorMessage != nil ? .red : panelTone(card.tone)
+        let isAttention = tone == .yellow || tone == .red
+        let detail = errorMessage?.text ?? card.detail
+        let accessibilityLabel = errorMessage.map { "\(LoginsCard.title): \($0.text)" } ?? card.accessibilityLabel
+
+        VStack(alignment: .leading, spacing: 6) {
+            Button(action: cloudLogins.showView) {
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 8) {
+                        Image(systemName: isAttention ? tone.symbolName : "person.badge.key")
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundStyle(isAttention ? tone.color : .secondary)
+                            .frame(width: 18, alignment: .center)
+
+                        Text(LoginsCard.title)
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+
+                        Spacer(minLength: 4)
+
+                        Text(card.value)
+                            .font(.caption.weight(isAttention ? .medium : .regular))
+                            .foregroundStyle(isAttention ? tone.color : .secondary)
+                            .lineLimit(1)
+                            .layoutPriority(1)
+
+                        Image(systemName: "chevron.right")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(isHovered ? .secondary : .tertiary)
+                    }
+
+                    if let detail {
+                        Text(detail)
+                            .font(.caption)
+                            .foregroundStyle(colorScheme == .light && isAttention ? .primary : .secondary)
+                            .lineLimit(errorMessage == nil ? 1 : 2)
+                            .truncationMode(errorMessage == nil ? .middle : .tail)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .pointerStyle(.link)
+            .onHover { isHovered = $0 }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(accessibilityLabel)
+            .accessibilityHint("Opens cloud logins")
+            .accessibilityAddTraits(.isButton)
+
+            if let dueMessage, let actionTitle = dueMessage.actionTitle {
+                let ids = dueMessage.actionLoginIDs
+                Button(actionTitle) {
+                    cloudLogins.coordinator.logIn(ids)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(cardFill(tone: tone, isAttention: isAttention), in: RoundedRectangle(cornerRadius: 10))
+        .overlay(
+            RoundedRectangle(cornerRadius: 10)
+                .strokeBorder(borderColor(tone: tone, isAttention: isAttention), lineWidth: 1)
+        )
+    }
+
+    private func cardFill(tone: PanelTone, isAttention: Bool) -> AnyShapeStyle {
+        if isAttention {
+            return AnyShapeStyle(tone.color.opacity(isHovered ? 0.16 : 0.10))
+        }
+        return isHovered ? AnyShapeStyle(.quaternary.opacity(0.85)) : AnyShapeStyle(.quinary.opacity(0.85))
+    }
+
+    private func borderColor(tone: PanelTone, isAttention: Bool) -> Color {
+        if isAttention {
+            return tone.color.opacity(isHovered ? 0.36 : 0.22)
+        }
+        return Color.primary.opacity(isHovered ? (colorScheme == .dark ? 0.16 : 0.14) : (colorScheme == .dark ? 0.10 : 0.08))
     }
 }

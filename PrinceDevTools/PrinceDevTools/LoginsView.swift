@@ -3,7 +3,7 @@ import CloudLogins
 import Observation
 import SwiftUI
 
-/// The Logins second view inside PrinceDevTools' 320 pt panel: Back + "Logins" + Check Now,
+/// The Logins second view inside PrinceDevTools' 520 pt panel: Back + "Logins" + Check Now,
 /// banners (max 2), running batch card, scrollable login tiles, Log In to N Due, scrollable presets,
 /// and empty state with Add Logins….
 struct LoginsView: View {
@@ -11,7 +11,7 @@ struct LoginsView: View {
 
     let cloudLogins: CloudLoginsMonitor
     let session: PanelSession
-    /// Height occupied by `PanelView`'s footer, spacing and padding outside `LoginsView`.
+    /// Height occupied by `PanelView`'s update banner (when shown), spacing and padding outside `LoginsView`.
     let chromeHeight: Double
     let addLogins: () -> Void
     @FocusState private var focus: PanelFocus?

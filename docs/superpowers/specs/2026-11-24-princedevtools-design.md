@@ -1,6 +1,6 @@
 ---
 status: building
-verified: 2026-12-07
+verified: 2026-12-08
 governs:
   - PrinceDevTools/**
   - PrinceDevToolsCore/**
@@ -24,12 +24,13 @@ single app must not become overwhelming (owner).
 ## Goals
 
 - **One menu bar icon** that changes only when something needs attention.
-- **A panel of cards**, one per metric, with a message area at the top for problems.
+- **A compact bento panel**, separating read-only system health from direct controls and grouped
+  monitors, with alerts and quick actions surfaced inline on the affected surface.
 - **System health:** memory pressure, CPU averaged over minutes for the whole Mac and each of the
   user's processes minute by minute, free disk space, and process count against the macOS limit,
   each against a threshold the user can change.
-- **When red:** the message names the problem and the process most responsible, with an **Open
-  Activity Monitor** button (owner).
+- **When red:** the affected surface names the problem and the process most responsible, with an
+  inline **Activity Monitor** link (owner).
 - **Very cheap to run** (owner): no idle CPU, a wakeup budget measured before each release, low
   RAM, no leaks. See "Efficiency".
 - Public, MIT, notarized, updates through Sparkle.
@@ -145,8 +146,8 @@ single app must not become overwhelming (owner).
 - `NSStatusItem` with an `NSPopover` hosting SwiftUI, as prince-clockin's
   `StatusItemController.swift` and `AppDelegate.swift`, so its macOS 27 popover fixes carry over.
 - Two states: **normal** (a template SF Symbol) and **attention** (a different symbol, red while
-  any red message shows, yellow while only yellow messages show) while the message area holds any
-  message. Messages, not metrics, define attention, so every later tool raises it the same way. The
+  any red message is active, yellow while only yellow messages are active) while `panelMessages`
+  holds any message. Messages, not metrics, define attention, so every later tool raises it the same way. The
   symbol differs, not only the colour. The status item's accessibility label names the first
   message. No text in the menu bar.
 - Opening the app while it runs opens the panel, so a menu bar that hides the icon doesn't lose
@@ -158,66 +159,67 @@ single app must not become overwhelming (owner).
 ### Panel
 
 ```
-┌──────────────────────────────────────┐
-│ ▲ Memory pressure is red             │  message area: only while there are messages
-│   Top of your processes: claude 4.1 GB│
-│ ▲ CPU avg 1 min is 91 %              │
-│   Top of your processes: node 340 %  │
-│              [Open Activity Monitor] │
-├──────────────────────────────────────┤
-│ ┌─ Memory ─────────┬─ CPU ─────────┐ │  read-only System Health box (2×2,
-│ │ ▲ Red            │ ▲ 91 %        │ │  hairline dividers, no hover)
-│ │ Swap 8.3 GB      │ avg 1 min     │ │
-│ ├──────────────────┼───────────────┤ │
-│ │ Disk             │ Processes     │ │
-│ │ ● 70 GB free     │ ● 755/4000    │ │
-│ │                  │ ▬▬▬───────    │ │
-│ └──────────────────┴───────────────┘ │
-│ (☕) Keep Awake · Until turned off  › │  Control Center split toggle + ›
-│ [ⓘ] Servers         3 listening    › │  interactive disclosure rows
-│ [ⓘ] Containers      2 running      › │  (hover highlight + › chevron)
-│ [●] Logins          4 active       › │
-├──────────────────────────────────────┤
-│ ⚙                                  ⏻ │
-└──────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────┐
+│ SYSTEM                                     Activity Monitor ↗│  when applicable
+│ ┌──────────────┬───────────────┬──────────────┬────────────┐ │
+│ │ Memory       │ CPU           │ Disk         │ Processes  │ │  1×4 recessed strip
+│ │ Green        │ ! 91 %        │ 70 GB free   │ 755/4 000  │ │  (colour only on
+│ │ Swap 8.3 GB  │ node · 98 %   │              │ ▬▬───────  │ │   yellow/red)
+│ └──────────────┴───────────────┴──────────────┴────────────┘ │
+│                                                              │
+│ CONTROLS                    MONITORS                         │
+│ ┌─────────────────────────┐ ┌──────────────────────────────┐ │
+│ │ ☕ Keep Awake      ( ○ )│ │ 🌐 Servers    3 listening  › │ │  Left: tactile
+│ │    Until turned off   › │ ├──────────────────────────────┤ │  direct actions
+│ └─────────────────────────┘ │ 📦 Containers    2 running › │ │
+│ ┌─────────────────────────┐ ├──────────────────────────────┤ │  Right: 1 grouped
+│ │ !  Logins      1 exp  › │ │ ✨ AI Usage      100 % max › │ │  list (hairlines,
+│ │    user@example.com     │ │    Provider · Weekly         │ │  no per-row boxes)
+│ │    [ Log In ]           │ └──────────────────────────────┘ │
+│ └─────────────────────────┘                                  │
+└──────────────────────────────────────────────────────────────┘
 ```
 
-- **Message area at the top** (owner chose top or bottom; top is this design's call: the problem
-  is the first thing seen). One message per cause, in a fixed order: memory, disk, processes, CPU,
-  a busy process, thermal; later tools' messages follow in panel order. A fixed order needs no
-  severity model and keeps the area from reshuffling. **Trailing action buttons** sit at the foot
-  of the area per tool: **Open Activity Monitor** while any memory, CPU, busy-process, process or
-  thermal message is present, and **Log In to N Due** (or **Log In**) while Cloud Logins has due
-  sessions not already running or queued. A message disappears when its cause ends.
-- **Message wording** for the lines the mockup doesn't show: disk "28 GB free on the startup
-  disk", processes "3,300 of 4,000 processes in use", a busy process "node has used 98 % of a
-  core for 1 min" (it names the process, so it needs no culprit line). A busy process and the
-  whole-machine average are separate causes, so both messages can show, the whole machine first.
-  When a busy process turns the CPU card red, the card keeps the whole-machine average as its
-  value and names the process on its second line, "node · 98 %", in place of the window
-  (owner, 2026-11-26; shortened 2026-12-05 so the line fits the card, wrapping to two lines for
-  long names while the VoiceOver label and top message keep the full "of a core" wording), so the
-  card and its VoiceOver label say why it is red.
-- **Read-only telemetry vs. interactive tools** (owner, 2026-12-07): read-only System Health
-  metrics live in one recessed two-column box (`HealthMetricsView`) with hairline dividers and no
-  button chrome or hover state. Interactive tools sit below it as full-width Control Center–style
-  rows (`ToolRowView` for drill-down tools with a leading icon/attention badge, hover highlight,
-  pointing-hand cursor and trailing `›` chevron; `KeepAwakeRowView` as a split toggle module with a
-  circular coffee button on the left and a sibling `›` disclosure row on the right). States use
-  distinct symbols as well as colour (green, red, yellow, informational, not known yet), with
-  Increase Contrast variants, and each element exposes a concise VoiceOver label and hint.
-- **A tool row that opens a second view** (Keep Awake, `2026-12-07-keep-awake-design.md`,
+- **Uniform 520 pt bento layout** (owner, 2026-12-08): the first page matches the 520 pt width of
+  the list views so navigating into Servers or Containers never resizes the popover, and uses
+  horizontal space instead of stacking every tool vertically.
+- **Inline alerts and actions, no duplicate top banner** (owner, 2026-12-08): `panelMessages`
+  continues to drive the menu bar attention icon and its accessibility label, while on the first
+  page each alert and its quick action live directly on the affected surface — **Activity Monitor ↗**
+  in the `SYSTEM` header (with a compact inline note under the health strip for thermal warnings or
+  top-process culprits not already shown inside a cell), **Log In** / **Log In to N Due** inside the
+  Logins control card, and **Register Helper** / **Open Login Items…** inside the Keep Awake card.
+- **Alert wording and busy-process CPU cell**: `panelMessages` (used for the status item's
+  accessibility label and inline notes) words alerts as: disk `"28 GB free on the startup disk"`,
+  processes `"3,300 of 4,000 processes in use"`, and a busy process `"node has used 98 % of a core
+  for 1 min"`. When a busy process turns the CPU cell red, the cell keeps the whole-machine average
+  as its value and names the process on its second line (`"node · 98 %"`) in place of the window
+  (owner, 2026-11-26; shortened 2026-12-05 so it fits the cell while VoiceOver keeps the full
+  wording).
+- **Three affordances separated by visual weight** (owner, 2026-12-08):
+  - **System (`HealthMetricsView`)**: one quiet, recessed 1×4 horizontal strip with hairline
+    vertical dividers and no hover chrome. Healthy metrics use neutral typography without green
+    badges so warning (yellow) and critical (red) cells stand out immediately with their distinct
+    symbol and subtle tint.
+  - **Controls (left column)**: tactile cards for direct actions — **Keep Awake** (`KeepAwakeRowView`)
+    with a native macOS switch and a disclosure row for timers, and **Logins** (`LoginsControlCard`)
+    with status, account detail, disclosure, and inline **Log In** button when due.
+  - **Monitors (right column)**: one calm grouped surface (`ToolGroupView`) with hairline dividers
+    and borderless hover rows (`ToolRowView`) for **Servers**, **Containers**, and **AI Usage**.
+  States use distinct symbols as well as colour (yellow, red, and active accents), with Increase
+  Contrast variants, and each element exposes a concise VoiceOver label and hint.
+- **A tool that opens a second view** (Keep Awake, `2026-12-07-keep-awake-design.md`,
   Servers, `2026-11-26-localhost-servers-design.md`, Containers,
   `2026-11-27-containers-design.md`, Logins, `2026-12-06-cloud-logins-design.md`, and AI Usage,
-  `2026-12-08-ai-usage-design.md`): a click
-  shows the panel's second view in place of the messages, health box and tool rows, under a header
-  with Back and the tool's title. The footer stays; the panel widens for the list views, narrows
-  again on Back, and opens on the main page each time (except when a Cloud Logins or Keep Awake
-  notification opens it directly on that tool's view).
+  `2026-12-08-ai-usage-design.md`): a click shows the panel's second view in place of the bento
+  grid, under a header with Back and the tool's title. The update banner (when ready) stays, the
+  panel keeps its 520 pt width, and it opens on the main page each time (except when a Cloud Logins
+  or Keep Awake notification opens it directly on that tool's view).
 - **The process card** shows the count over the limit with a thin linear gauge under it (owner:
   "a meter").
-- **Footer** as the Prince popover style: Settings left, Quit right. Sparkle's "update ready" row
-  sits where prince-clockin puts it.
+- **No permanent footer** (owner, 2026-12-08): Settings, Check for Updates, and Quit live in the
+  menu bar icon's right-click menu, keeping the popover free of bottom chrome. Sparkle's "update
+  ready" banner still appears at the bottom only while an update is ready.
 - **Settings in a window**, not inside the popover: thresholds for several tools won't fit a
   popover. A sidebar grouped into **App** (General — launch at login through `SMAppService.mainApp`,
   off by default — and About — the version and Check for Updates) and **Tools** (one sidebar row per

@@ -190,7 +190,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             aiUsage: aiUsage,
             loginsSession: loginsSession,
             updater: updater,
-            openSettings: { [weak self] in self?.showSettings() },
             addLogins: { [weak self] in self?.showSettingsOpeningAddMenu() },
             openAIUsageSettings: { [weak self] in self?.showSettings(on: .aiUsage) })
         let hosting = PanelHostingController(rootView: panel)

@@ -16,8 +16,9 @@ servers, containers, cloud logins, keep awake and AI usage.
   Mac, and checked minute by minute for any one of your processes that keeps a core busy), free
   disk space, and your process count against the macOS limit, each against a threshold you can
   change in Settings.
-- **When something needs attention**, a message names the problem and, where a process is behind
-  it, the process most responsible, with **Open Activity Monitor** or **Log In** actions.
+- **When something needs attention**, the affected metric or control highlights the problem and,
+  where a process is behind it, names the process most responsible, with inline **Activity Monitor**
+  or **Log In** actions.
 - **Localhost servers**: a card counting the servers you started that are listening, and a list
   of them with port, process, pid, folder and time running, marking those whose starting process
   has exited. A click copies the link, name or pid or shows the folder in Finder, and a row's menu

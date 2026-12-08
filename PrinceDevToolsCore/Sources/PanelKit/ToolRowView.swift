@@ -1,8 +1,77 @@
 import SwiftUI
 
-/// A full-width interactive disclosure row for a drill-down tool (Servers, Containers, Logins):
-/// leading icon/status badge, title and optional detail on the left, value and disclosure chevron
-/// on the right, with hover highlight and pointing-hand cursor.
+/// A single grouped surface for drill-down monitor rows, with one subtle outer border and
+/// hairline dividers between rows instead of per-row boxes.
+public struct ToolGroupView<Content: View>: View {
+    private let content: Content
+    @Environment(\.colorScheme) private var colorScheme
+
+    public init(@ViewBuilder content: () -> Content) {
+        self.content = content()
+    }
+
+    public var body: some View {
+        VStack(spacing: 0) {
+            content
+        }
+        .background(.quinary.opacity(0.85), in: RoundedRectangle(cornerRadius: 10))
+        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .overlay(
+            RoundedRectangle(cornerRadius: 10)
+                .strokeBorder(borderColor, lineWidth: 1)
+        )
+    }
+
+    private var borderColor: Color {
+        Color.primary.opacity(colorScheme == .dark ? 0.10 : 0.08)
+    }
+}
+
+/// A hairline divider between rows inside ``ToolGroupView``.
+public struct ToolGroupDivider: View {
+    @Environment(\.colorScheme) private var colorScheme
+
+    public init() {}
+
+    public var body: some View {
+        Rectangle()
+            .fill(Color.primary.opacity(colorScheme == .dark ? 0.08 : 0.10))
+            .frame(height: 1)
+    }
+}
+
+/// A compact uppercase section label for a panel group, with an optional trailing action.
+public struct PanelSectionHeader<Trailing: View>: View {
+    private let title: String
+    private let trailing: Trailing
+
+    public init(_ title: String, @ViewBuilder trailing: () -> Trailing) {
+        self.title = title
+        self.trailing = trailing()
+    }
+
+    public var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(title)
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .tracking(0.5)
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 0)
+            trailing
+        }
+    }
+}
+
+public extension PanelSectionHeader where Trailing == EmptyView {
+    init(_ title: String) {
+        self.init(title) { EmptyView() }
+    }
+}
+
+/// A borderless interactive disclosure row for a drill-down monitor inside ``ToolGroupView``:
+/// leading symbol, title and optional detail on the left, status value and disclosure chevron on
+/// the right, with edge-to-edge hover highlight and pointing-hand cursor.
 public struct ToolRowView: View {
     private let title: String
     private let systemImage: String
@@ -36,14 +105,10 @@ public struct ToolRowView: View {
     public var body: some View {
         Button(action: action.perform) {
             HStack(spacing: 10) {
-                ZStack {
-                    Circle()
-                        .fill(badgeBackground)
-                        .frame(width: 28, height: 28)
-                    Image(systemName: badgeSymbol)
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(badgeForeground)
-                }
+                Image(systemName: badgeSymbol)
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(iconForeground)
+                    .frame(width: 20, alignment: .center)
 
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title)
@@ -70,15 +135,11 @@ public struct ToolRowView: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(isHovered ? .secondary : .tertiary)
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 8)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(rowFill, in: RoundedRectangle(cornerRadius: 10))
-            .overlay(
-                RoundedRectangle(cornerRadius: 10)
-                    .strokeBorder(borderColor, lineWidth: 1)
-            )
-            .contentShape(RoundedRectangle(cornerRadius: 10))
+            .background(rowFill)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .pointerStyle(.link)
@@ -97,15 +158,8 @@ public struct ToolRowView: View {
         isAttention ? tone.symbolName : systemImage
     }
 
-    private var badgeBackground: AnyShapeStyle {
-        if isAttention {
-            return AnyShapeStyle(tone.color.opacity(0.18))
-        }
-        return AnyShapeStyle(.quaternary)
-    }
-
-    private var badgeForeground: Color {
-        isAttention ? tone.color : .primary
+    private var iconForeground: Color {
+        isAttention ? tone.color : .secondary
     }
 
     private var valueColor: Color {
@@ -114,16 +168,9 @@ public struct ToolRowView: View {
 
     private var rowFill: AnyShapeStyle {
         if isAttention {
-            return AnyShapeStyle(tone.color.opacity(isHovered ? 0.18 : 0.12))
+            return AnyShapeStyle(tone.color.opacity(isHovered ? 0.16 : 0.10))
         }
-        return isHovered ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.quinary)
-    }
-
-    private var borderColor: Color {
-        if isAttention {
-            return tone.color.opacity(isHovered ? 0.40 : 0.25)
-        }
-        return Color.primary.opacity(isHovered ? (colorScheme == .dark ? 0.18 : 0.16) : (colorScheme == .dark ? 0.10 : 0.08))
+        return isHovered ? AnyShapeStyle(.quaternary.opacity(0.75)) : AnyShapeStyle(.clear)
     }
 
     private var secondaryText: Color {

@@ -518,6 +518,32 @@ struct AIUsageTests {
         #expect(AIUsageText.displayTitle(for: AIAccountConfig(provider: .kiro, label: "Work")) == "Kiro · Work")
     }
 
+    @Test("Kiro accepts null profile state and routes to default us-east-1")
+    func kiroAllowsNullProfile() throws {
+        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let dbURL = tempDir.appendingPathComponent("data.sqlite3")
+        try createKiroTestDB(at: dbURL, tokenJSON: #"{"access_token":"tok"}"#, profileJSON: "null")
+        let identity = try KiroUsageFetcher.readIdentity(databaseURL: dbURL)
+        #expect(identity.profileARN == nil)
+        #expect(try KiroUsageFetcher.usageEndpoint(profileARN: identity.profileARN).host == "codewhisperer.us-east-1.amazonaws.com")
+    }
+
+    @Test("AIUsageText.retryCountdown and rounded tone thresholds")
+    func retryCountdownAndRoundedTone() {
+        let now = Date(timeIntervalSince1970: 1_796_700_000)
+        #expect(AIUsageText.retryCountdown(until: now.addingTimeInterval(90), now: now) == "Retry in 2m")
+        #expect(AIUsageText.retryCountdown(until: now.addingTimeInterval(-1), now: now) == "Retrying soon")
+
+        let settings = AIUsageSettings(warningThresholdPercent: 80, criticalThresholdPercent: 95)
+        #expect(settings.tone(for: 79.4) == .green)
+        #expect(settings.tone(for: 79.6) == .yellow)
+        #expect(settings.tone(for: 94.6) == .red)
+        #expect(settings.tone(for: .nan) == .notKnown)
+    }
+
     // MARK: - Helpers
 
     private func createKiroTestDB(at url: URL, tokenJSON: String, profileJSON: String) throws {

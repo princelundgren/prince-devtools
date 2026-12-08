@@ -9,16 +9,23 @@ struct AIUsageView: View {
     let openAIUsageSettings: () -> Void
 
     var body: some View {
+        let anyEnabled = aiUsage.statuses.contains { $0.config.isEnabled }
         let visible = aiUsage.statuses.filter {
             $0.config.isEnabled && ($0.lastSnapshot != nil || $0.state != .notConfigured)
         }
         VStack(alignment: .leading, spacing: 10) {
             header
 
-            if visible.isEmpty {
+            if !anyEnabled {
+                emptyState(
+                    title: "AI Usage is turned off",
+                    detail: "Enable an account in Settings to track usage.",
+                    buttonTitle: "Open Settings…")
+            } else if visible.isEmpty {
                 emptyState(
                     title: "No signed-in AI accounts",
-                    detail: "Sign in to Claude Code, Kiro CLI, or Antigravity, or add an account in Settings.")
+                    detail: "Sign in to Claude Code, Kiro CLI, or Antigravity, or add an account in Settings.",
+                    buttonTitle: "Add Account…")
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 8) {
@@ -164,7 +171,7 @@ struct AIUsageView: View {
         }
     }
 
-    private func emptyState(title: String, detail: String) -> some View {
+    private func emptyState(title: String, detail: String, buttonTitle: String) -> some View {
         VStack(spacing: 8) {
             Text(title)
                 .font(.subheadline.weight(.medium))
@@ -172,7 +179,7 @@ struct AIUsageView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
-            Button("Add Account…", action: openAIUsageSettings)
+            Button(buttonTitle, action: openAIUsageSettings)
                 .buttonStyle(.borderedProminent)
                 .controlSize(.small)
         }

@@ -1,6 +1,5 @@
 import Darwin
 import Foundation
-import LocalAuthentication
 import Security
 
 enum KeychainReadResult: Equatable, Sendable {
@@ -79,13 +78,12 @@ enum AIUsageSafeIO {
 
     /// Reads a generic-password item from the macOS Keychain.
     ///
-    /// On file-based `login.keychain-db`, `LAContext.interactionNotAllowed` alone does not suppress
-    /// legacy ACL password dialogs, while `kSecUseAuthenticationUISkip` suppresses the dialog by
-    /// omitting ACL-protected items (returning `errSecItemNotFound`). When `allowInteraction` is
-    /// `false`, we first probe item metadata (`kSecReturnAttributes`, which never prompts) and then
-    /// attempt a silent data read with both `kSecUseAuthenticationUISkip` and
-    /// `LAContext.interactionNotAllowed = true` so background refreshes never pop a password dialog
-    /// yet still distinguish missing items from items needing one-time user approval.
+    /// On file-based `login.keychain-db`, `kSecUseAuthenticationUISkip` suppresses legacy ACL
+    /// password dialogs by omitting ACL-protected items (returning `errSecItemNotFound`). When
+    /// `allowInteraction` is `false`, we first probe item metadata (`kSecReturnAttributes`, which
+    /// never prompts) and then attempt a silent data read with `kSecUseAuthenticationUISkip` so
+    /// background refreshes never pop a password dialog yet still distinguish missing items from
+    /// items needing one-time user approval.
     static func readKeychainItem(
         service: String,
         account: String? = nil,
@@ -111,19 +109,23 @@ enum AIUsageSafeIO {
 
             var silentQuery = base
             silentQuery[kSecReturnData as String] = true
-            // Suppress both legacy login.keychain-db ACL prompts ("u_AuthUI": "u_AuthUIS") and
-            // Data Protection Keychain prompts (LAContext.interactionNotAllowed).
+            // Suppress legacy login.keychain-db ACL prompts without combining mutually
+            // exclusive kSecUseAuthenticationContext and kSecUseAuthenticationUI keys.
             silentQuery[kSecUseAuthenticationUI as String] = kSecUseAuthenticationUISkip
-            let context = LAContext()
-            context.interactionNotAllowed = true
-            silentQuery[kSecUseAuthenticationContext as String] = context
 
             var result: AnyObject?
             let status = SecItemCopyMatching(silentQuery as CFDictionary, &result)
             if status == errSecSuccess, let data = result as? Data {
                 return .data(data)
             }
-            return .interactionRequired
+            if status == errSecItemNotFound
+                || status == errSecInteractionNotAllowed
+                || status == errSecAuthFailed
+                || status == errSecUserCanceled
+            {
+                return .interactionRequired
+            }
+            return .notFound
         }
 
         var interactiveQuery = base

@@ -551,24 +551,39 @@ public struct AntigravityUsageFetcher: Sendable {
         else {
             return nil
         }
-        let strings = buffer.prefix(size).dropFirst(MemoryLayout<Int32>.size)
-            .split(separator: 0, omittingEmptySubsequences: true)
-            .compactMap { String(bytes: $0, encoding: .utf8) }
+        let argc = buffer.withUnsafeBytes { Int($0.load(as: Int32.self)) }
+        guard argc > 0 else { return nil }
+        var cursor = MemoryLayout<Int32>.size
+        let end = min(size, buffer.count)
+        // Skip exec_path and trailing NUL padding before argv[0].
+        while cursor < end && buffer[cursor] != 0 { cursor += 1 }
+        while cursor < end && buffer[cursor] == 0 { cursor += 1 }
 
-        for (index, entry) in strings.enumerated() {
-            if entry == "--csrf_token", index + 1 < strings.count {
-                let candidate = strings[index + 1].trimmingCharacters(in: .whitespacesAndNewlines)
-                if !candidate.isEmpty, !candidate.hasPrefix("-") { return candidate }
+        var entries: [String] = []
+        while cursor < end {
+            let start = cursor
+            while cursor < end && buffer[cursor] != 0 { cursor += 1 }
+            if let entry = String(bytes: buffer[start..<cursor], encoding: .utf8) {
+                entries.append(entry)
             }
-            if entry.hasPrefix("--csrf_token=") {
+            cursor += 1
+        }
+
+        let argvCount = min(argc, entries.count)
+        for index in 0..<argvCount {
+            let entry = entries[index]
+            if entry == "--csrf_token", index + 1 < argvCount {
+                let candidate = entries[index + 1].trimmingCharacters(in: .whitespacesAndNewlines)
+                if !candidate.isEmpty, !candidate.hasPrefix("-") { return candidate }
+            } else if entry.hasPrefix("--csrf_token=") {
                 let candidate = String(entry.dropFirst("--csrf_token=".count)).trimmingCharacters(in: .whitespacesAndNewlines)
                 if !candidate.isEmpty { return candidate }
             }
-            if entry.hasPrefix("ANTIGRAVITY_SERVER_CSRF_TOKEN=") {
-                let candidate = String(entry.dropFirst("ANTIGRAVITY_SERVER_CSRF_TOKEN=".count))
-                    .trimmingCharacters(in: .whitespacesAndNewlines)
-                if !candidate.isEmpty { return candidate }
-            }
+        }
+        for entry in entries.dropFirst(argvCount) where entry.hasPrefix("ANTIGRAVITY_SERVER_CSRF_TOKEN=") {
+            let candidate = String(entry.dropFirst("ANTIGRAVITY_SERVER_CSRF_TOKEN=".count))
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            if !candidate.isEmpty { return candidate }
         }
         return nil
     }

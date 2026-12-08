@@ -202,7 +202,7 @@ public enum AIUsageTone: Equatable, Sendable {
 /// Persisted preferences for the AI Usage tool, clamped on load.
 public struct AIUsageSettings: Codable, Equatable, Sendable {
     public static let refreshRange = 5...60
-    public static let warningRange = 50...99
+    public static let warningRange = 50...95
     public static let criticalRange = 60...100
 
     public static let defaultRefreshIntervalMinutes = 10

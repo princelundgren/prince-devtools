@@ -78,9 +78,9 @@ public struct AntigravityUsageFetcher: Sendable {
     public func fetch(account: AIAccountConfig, allowKeychainInteraction: Bool = false) async -> AntigravityUsageFetchOutcome {
         // 1. Custom path: short-circuit cleanly if configured (never fall back to default Keychain/loopback).
         if let customPath = account.sourcePath?.trimmingCharacters(in: .whitespacesAndNewlines), !customPath.isEmpty {
-            guard let credsURL = resolveOAuthCredentialsURL(sourcePath: customPath),
-                  FileManager.default.isReadableFile(atPath: credsURL.path)
-            else { return .notConfigured }
+            guard let credsURL = resolveOAuthCredentialsURL(sourcePath: customPath) else {
+                return .notConfigured
+            }
             return await fetchRemoteFile(credentialsURL: credsURL, account: account)
         }
 
@@ -471,11 +471,11 @@ public struct AntigravityUsageFetcher: Sendable {
         for model in models {
             let haystack = "\(model.modelID) \(model.label)".lowercased()
             if haystack.contains("gemini") {
-                if geminiLowest == nil || model.remainingFraction < geminiLowest!.remainingFraction {
+                if isMoreUrgent(model, than: geminiLowest) {
                     geminiLowest = model
                 }
             } else if haystack.contains("claude") || haystack.contains("gpt") || haystack.contains("opus") || haystack.contains("sonnet") {
-                if claudeGPTLowest == nil || model.remainingFraction < claudeGPTLowest!.remainingFraction {
+                if isMoreUrgent(model, than: claudeGPTLowest) {
                     claudeGPTLowest = model
                 }
             }
@@ -497,6 +497,23 @@ public struct AntigravityUsageFetcher: Sendable {
                 resetsAt: thirdParty.resetTime))
         }
         return windows
+    }
+
+    private static func isMoreUrgent(_ candidate: ModelQuota, than current: ModelQuota?) -> Bool {
+        guard let current else { return true }
+        if candidate.remainingFraction != current.remainingFraction {
+            return candidate.remainingFraction < current.remainingFraction
+        }
+        switch (candidate.resetTime, current.resetTime) {
+        case (let lhs?, let rhs?) where lhs != rhs:
+            return lhs < rhs
+        case (_?, nil):
+            return true
+        case (nil, _?):
+            return false
+        default:
+            return candidate.modelID < current.modelID
+        }
     }
 
     // MARK: - Loopback process port discovery (libproc, no subprocesses)
@@ -551,10 +568,15 @@ public struct AntigravityUsageFetcher: Sendable {
         else {
             return nil
         }
+        return parseProcArgs2CSRFToken(Array(buffer.prefix(size)))
+    }
+
+    static func parseProcArgs2CSRFToken(_ buffer: [UInt8]) -> String? {
+        guard buffer.count > MemoryLayout<Int32>.size else { return nil }
         let argc = buffer.withUnsafeBytes { Int($0.load(as: Int32.self)) }
         guard argc > 0 else { return nil }
         var cursor = MemoryLayout<Int32>.size
-        let end = min(size, buffer.count)
+        let end = buffer.count
         // Skip exec_path and trailing NUL padding before argv[0].
         while cursor < end && buffer[cursor] != 0 { cursor += 1 }
         while cursor < end && buffer[cursor] == 0 { cursor += 1 }
@@ -563,9 +585,7 @@ public struct AntigravityUsageFetcher: Sendable {
         while cursor < end {
             let start = cursor
             while cursor < end && buffer[cursor] != 0 { cursor += 1 }
-            if let entry = String(bytes: buffer[start..<cursor], encoding: .utf8) {
-                entries.append(entry)
-            }
+            entries.append(String(decoding: buffer[start..<cursor], as: UTF8.self))
             cursor += 1
         }
 

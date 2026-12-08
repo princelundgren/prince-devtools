@@ -544,6 +544,34 @@ struct AIUsageTests {
         #expect(settings.tone(for: .nan) == .notKnown)
     }
 
+    @Test("parseProcArgs2CSRFToken isolates argv and envp even with invalid UTF-8")
+    func parseProcArgs2CSRFTokenIsolation() {
+        func makeBuffer(argc: Int32, argv: [[UInt8]], envp: [[UInt8]]) -> [UInt8] {
+            var buf: [UInt8] = []
+            var count = argc
+            withUnsafeBytes(of: &count) { buf.append(contentsOf: $0) }
+            buf.append(contentsOf: "/usr/local/bin/agy".utf8)
+            buf.append(contentsOf: [0, 0])
+            for arg in argv { buf.append(contentsOf: arg); buf.append(0) }
+            for env in envp { buf.append(contentsOf: env); buf.append(0) }
+            return buf
+        }
+
+        // Invalid UTF-8 in argv[1] must not shift envp[0] into argv.
+        let envTokenBuf = makeBuffer(
+            argc: 3,
+            argv: [Array("agy".utf8), [0xFF, 0xFE], Array("--csrf_token".utf8)],
+            envp: [Array("ANTIGRAVITY_SERVER_CSRF_TOKEN=env-secret".utf8)])
+        #expect(AntigravityUsageFetcher.parseProcArgs2CSRFToken(envTokenBuf) == "env-secret")
+
+        // Empty --csrf_token at end of argv must not leak unrelated envp[0].
+        let emptyFlagBuf = makeBuffer(
+            argc: 3,
+            argv: [Array("agy".utf8), Array("--csrf_token".utf8), []],
+            envp: [Array("UNRELATED=value".utf8)])
+        #expect(AntigravityUsageFetcher.parseProcArgs2CSRFToken(emptyFlagBuf) == nil)
+    }
+
     // MARK: - Helpers
 
     private func createKiroTestDB(at url: URL, tokenJSON: String, profileJSON: String) throws {

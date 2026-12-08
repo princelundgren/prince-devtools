@@ -267,8 +267,11 @@ public struct KiroUsageFetcher: Sendable {
             throw KiroParseError.missingCredits
         }
 
-        let planLimit = credit.usageLimitWithPrecision
-        let totalUsed = credit.currentUsageWithPrecision
+        guard let planLimit = credit.usageLimitWithPrecision,
+              let totalUsed = credit.currentUsageWithPrecision
+        else {
+            throw KiroParseError.invalidNumbers
+        }
         let overageUsed = credit.currentOveragesWithPrecision ?? 0
         guard planLimit.isFinite, planLimit > 0,
               totalUsed.isFinite, totalUsed >= 0,
@@ -291,7 +294,7 @@ public struct KiroUsageFetcher: Sendable {
                 resetsAt: resetsAt)
         ]
 
-        if response.overageConfiguration?.overageStatus.uppercased() == "ENABLED",
+        if response.overageConfiguration?.overageStatus?.uppercased() == "ENABLED",
            let overageCap = credit.overageCapWithPrecision,
            overageCap.isFinite, overageCap > 0
         {
@@ -332,14 +335,14 @@ public struct KiroUsageFetcher: Sendable {
 
     private struct UsageBreakdown: Decodable {
         let resourceType: String
-        let currentUsageWithPrecision: Double
-        let usageLimitWithPrecision: Double
+        let currentUsageWithPrecision: Double?
+        let usageLimitWithPrecision: Double?
         let currentOveragesWithPrecision: Double?
         let overageCapWithPrecision: Double?
         let nextDateReset: Double?
     }
 
     private struct OverageConfiguration: Decodable {
-        let overageStatus: String
+        let overageStatus: String?
     }
 }

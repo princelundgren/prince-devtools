@@ -82,7 +82,7 @@ final class AIUsageMonitor {
     /// User-initiated Keychain unlock for a Claude or Antigravity account whose Keychain entry
     /// requires one-time approval.
     func unlockKeychain(for accountID: UUID) {
-        guard !isSleeping,
+        guard !isSleeping, !isRefreshing,
               let account = settings.accounts.first(where: { $0.id == accountID }),
               account.provider != .kiro
         else { return }
@@ -121,6 +121,9 @@ final class AIUsageMonitor {
                 self.lastRefreshAt = Date()
             }
             self.isRefreshing = false
+            if self.statuses.contains(where: { $0.config.isEnabled && $0.state == .idle }) {
+                self.refresh(force: false)
+            }
         }
     }
 
@@ -303,7 +306,13 @@ final class AIUsageMonitor {
                 guard let index = self.statuses.firstIndex(where: { $0.id == id }) else { continue }
                 self.applyOutcome(at: index, state: newState, snapshot: snapshot)
             }
-            self.lastRefreshAt = Date()
+            let allFailedWithError = !results.isEmpty && results.allSatisfy {
+                if case .error = $0.1 { return true }
+                return false
+            }
+            if !allFailedWithError {
+                self.lastRefreshAt = Date()
+            }
             self.isRefreshing = false
         }
     }

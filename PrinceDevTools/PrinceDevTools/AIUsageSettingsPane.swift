@@ -104,7 +104,7 @@ struct AIUsageSettingsPane: View {
             }
             Spacer()
             Toggle(
-                "Enable \(account.label)",
+                "Enable \(AIUsageText.displayTitle(for: account))",
                 isOn: Binding(
                     get: { account.isEnabled },
                     set: { aiUsage.setAccountEnabled(account.id, enabled: $0) }))
@@ -117,7 +117,7 @@ struct AIUsageSettingsPane: View {
                 }
                 .buttonStyle(.borderless)
                 .help("Remove account")
-                .accessibilityLabel("Remove \(account.label)")
+                .accessibilityLabel("Remove \(AIUsageText.displayTitle(for: account))")
             }
         }
     }

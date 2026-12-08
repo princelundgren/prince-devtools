@@ -93,6 +93,7 @@ struct AIUsageView: View {
                         aiUsage.unlockKeychain(for: status.id)
                     }
                     .controlSize(.small)
+                    .disabled(aiUsage.isRefreshing)
                 }
             } else if let note = statusNote(for: status) {
                 Text(note.text)

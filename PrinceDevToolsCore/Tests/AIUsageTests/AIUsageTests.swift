@@ -400,6 +400,95 @@ struct AIUsageTests {
         #expect(messages[1].text == "Kiro (Plan credits) is at 84 %")
     }
 
+    @Test("AIUsageSafeIO rejects relative paths, control chars, and oversized files")
+    func safeIOValidation() throws {
+        #expect(AIUsageSafeIO.normalizedAbsolutePath("relative/path") == nil)
+        #expect(AIUsageSafeIO.normalizedAbsolutePath("/tmp/bad\npath") == nil)
+        #expect(AIUsageSafeIO.normalizedAbsolutePath("/tmp/ok/") == "/tmp/ok")
+        #expect(AIUsageSettings.isValidSourcePath("/tmp/ok") == true)
+        #expect(AIUsageSettings.isValidSourcePath("relative") == false)
+
+        #expect(AIUsageSafeIO.sanitizeHeaderToken("valid-token") == "valid-token")
+        #expect(AIUsageSafeIO.sanitizeHeaderToken("bad\r\ntoken") == nil)
+        #expect(AIUsageSafeIO.sanitizeHeaderToken("   ") == nil)
+
+        let tempFile = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try Data(repeating: 0x41, count: 64).write(to: tempFile)
+        defer { try? FileManager.default.removeItem(at: tempFile) }
+        #expect(AIUsageSafeIO.readRegularFile(at: tempFile, maxBytes: 128)?.count == 64)
+        #expect(AIUsageSafeIO.readRegularFile(at: tempFile, maxBytes: 32) == nil)
+    }
+
+    @Test("AIUsageSettingsStore round-trips and backfills missing default providers")
+    func settingsStoreRoundTripAndBackfill() {
+        let suiteName = "AIUsageTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let store = AIUsageSettingsStore()
+        let onlyClaude = AIAccountConfig(
+            id: AIAccountConfig.deterministicDefaultID(for: .claude),
+            provider: .claude,
+            label: "Default",
+            isEnabled: false,
+            isAutoDiscovered: true)
+        store.save(AIUsageSettings(refreshIntervalMinutes: 15, warningThresholdPercent: 75, criticalThresholdPercent: 90, accounts: [onlyClaude]), to: defaults)
+
+        let loaded = store.load(from: defaults)
+        #expect(loaded.refreshIntervalMinutes == 15)
+        #expect(loaded.warningThresholdPercent == 75)
+        #expect(loaded.criticalThresholdPercent == 90)
+        #expect(loaded.accounts.count == AIProvider.allCases.count)
+        #expect(loaded.accounts.first(where: { $0.provider == .claude })?.isEnabled == false)
+    }
+
+    @Test("Antigravity falls back to fetchAvailableModels when retrieveUserQuotaSummary fails")
+    func antigravityRemoteFallbackToModels() async throws {
+        let modelsPayload = #"""
+        {
+          "models": {
+            "gemini-4-pro": { "displayName": "Gemini 4 Pro", "quotaInfo": { "remainingFraction": 0.40 } },
+            "claude-sonnet": { "displayName": "Claude Sonnet", "quotaInfo": { "remainingFraction": 0.80 } }
+          }
+        }
+        """#
+        let remoteTransport = FakeTransport { request in
+            let urlStr = request.url?.absoluteString ?? ""
+            if urlStr.contains("loadCodeAssist") {
+                return (Data(#"{"cloudaicompanionProject":"proj-1"}"#.utf8), makeHTTPResponse(url: request.url!, statusCode: 200))
+            }
+            if urlStr.contains("retrieveUserQuotaSummary") {
+                return (Data(), makeHTTPResponse(url: request.url!, statusCode: 503))
+            }
+            return (Data(modelsPayload.utf8), makeHTTPResponse(url: request.url!, statusCode: 200))
+        }
+        let emptyHome = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let fetcher = AntigravityUsageFetcher(
+            remoteTransport: remoteTransport,
+            loopbackTransport: FakeTransport { req in (Data(), makeHTTPResponse(url: req.url!, statusCode: 500)) },
+            localEndpointDiscovery: { [] },
+            keychainReader: { _ in .credentials(accessToken: "tok", email: nil) },
+            homeDirectory: emptyHome)
+
+        let outcome = await fetcher.fetch(account: AIAccountConfig(provider: .antigravity, label: "Default", isAutoDiscovered: true))
+        guard case .loaded(let snapshot) = outcome else {
+            Issue.record("Expected loaded fallback snapshot, got \(outcome)")
+            return
+        }
+        #expect(snapshot.windows.count == 2)
+        #expect(Int(snapshot.windows[0].usedPercent.rounded()) == 60)
+        #expect(Int(snapshot.windows[1].usedPercent.rounded()) == 20)
+    }
+
+    @Test("AIUsageText.displayTitle deduplicates default and provider-name labels")
+    func displayTitleDeduplication() {
+        #expect(AIUsageText.displayTitle(for: AIAccountConfig(provider: .claude, label: "Default")) == "Claude")
+        #expect(AIUsageText.displayTitle(for: AIAccountConfig(provider: .claude, label: "Claude")) == "Claude")
+        #expect(AIUsageText.displayTitle(for: AIAccountConfig(provider: .antigravity, label: "Gemini")) == "Gemini (Antigravity)")
+        #expect(AIUsageText.displayTitle(for: AIAccountConfig(provider: .antigravity, label: "Gemini (Antigravity)")) == "Gemini (Antigravity)")
+        #expect(AIUsageText.displayTitle(for: AIAccountConfig(provider: .kiro, label: "Work")) == "Kiro · Work")
+    }
+
     // MARK: - Helpers
 
     private func createKiroTestDB(at url: URL, tokenJSON: String, profileJSON: String) throws {

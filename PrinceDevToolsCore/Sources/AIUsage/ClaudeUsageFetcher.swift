@@ -239,7 +239,8 @@ public struct ClaudeUsageFetcher: Sendable {
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.timeZone = TimeZone(secondsFromGMT: 0)
         formatter.dateFormat = "EEE',' dd MMM yyyy HH':'mm':'ss zzz"
-        return formatter.date(from: raw)
+        guard let date = formatter.date(from: raw) else { return nil }
+        return min(date, now.addingTimeInterval(86_400))
     }
 
     private static func parseISO8601(_ value: String?) -> Date? {

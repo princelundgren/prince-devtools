@@ -406,20 +406,20 @@ public struct AntigravityUsageFetcher: Sendable {
     public static func parseQuotaSummaryResponse(_ data: Data) throws -> [AIUsageWindow] {
         let response = try JSONDecoder().decode(QuotaSummaryResponse.self, from: data)
         var windows: [AIUsageWindow] = []
-        for group in response.groups ?? [] {
+        for (groupIndex, group) in (response.groups ?? []).enumerated() {
             let groupTitle = shortGroupLabel(group.displayName)
             let buckets = (group.buckets ?? []).filter { $0.disabled != true }
             // Put 5h before weekly within each group for glanceability.
             let ordered = buckets.sorted { lhs, rhs in
                 windowSortOrder(lhs.window) < windowSortOrder(rhs.window)
             }
-            for bucket in ordered {
+            for (bucketIndex, bucket) in ordered.enumerated() {
                 guard let fraction = bucket.remainingFraction, fraction.isFinite else { continue }
                 let clamped = min(max(fraction, 0), 1)
                 let windowSuffix = shortWindowLabel(bucket.window, fallback: bucket.displayName)
                 let label = groupTitle.isEmpty ? windowSuffix : "\(groupTitle) · \(windowSuffix)"
                 windows.append(AIUsageWindow(
-                    id: bucket.bucketId ?? "\(groupTitle)-\(windowSuffix)",
+                    id: bucket.bucketId ?? "\(groupIndex)-\(bucketIndex)-\(groupTitle)-\(windowSuffix)",
                     label: label,
                     usedPercent: (1.0 - clamped) * 100.0,
                     resetsAt: parseISO8601(bucket.resetTime)))

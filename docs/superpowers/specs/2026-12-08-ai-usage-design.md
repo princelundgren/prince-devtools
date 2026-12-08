@@ -54,12 +54,12 @@ and **Gemini (Antigravity)** accounts, with panel and menu bar attention when a 
   1. `<configDir>/.credentials.json` (`claudeAiOauth.accessToken`, falling back to top-level
      `accessToken` / `access_token`), where `configDir` is the account's custom `sourcePath` or
      `~/.claude`.
-  2. macOS Keychain generic password (`SecItemCopyMatching` with `LAContext.interactionNotAllowed = true`
-     on background refreshes so it never prompts uninvited; returns `.needsKeychainAccess` when
-     `errSecInteractionNotAllowed` / `errSecAuthFailed` / `errSecUserCanceled` so the user can
-     approve once from the panel) under service `"Claude Code-credentials"` for the default
-     directory, or `"Claude Code-credentials-<8-char-sha256-of-path>"` for a custom
-     `CLAUDE_CONFIG_DIR`.
+  2. macOS Keychain generic password (on background refreshes, probes item metadata with
+     `kSecReturnAttributes` and reads data with both `kSecUseAuthenticationUISkip` and
+     `LAContext.interactionNotAllowed = true` so `login.keychain-db` never prompts uninvited;
+     returns `.needsKeychainAccess` when the item exists but requires one-time approval from the
+     panel) under service `"Claude Code-credentials"` for the default directory, or
+     `"Claude Code-credentials-<8-char-sha256-of-path>"` for a custom `CLAUDE_CONFIG_DIR`.
 - **Endpoint:** `GET https://api.anthropic.com/api/oauth/usage` with
   `Authorization: Bearer <token>`, `anthropic-beta: oauth-2025-04-20`, `Accept: application/json`,
   and `User-Agent: claude-code/2.1.0`.
@@ -91,8 +91,9 @@ and **Gemini (Antigravity)** accounts, with panel and menu bar attention when a 
 
 - **Keychain & remote OAuth path:** for the default auto-discovered account, reads `agy`'s
   Keychain item (`service: "gemini"`, `account: "antigravity"`, `go-keyring-base64:` JSON holding
-  `token.access_token` and `id_token_email`) with `LAContext.interactionNotAllowed = true` in the
-  background (surfacing **Allow Keychain Access** on user click when approval is needed), or reads
+  `token.access_token` and `id_token_email`) silently in the background via `kSecReturnAttributes` +
+  `kSecUseAuthenticationUISkip` + `LAContext.interactionNotAllowed = true` (surfacing **Allow
+  Keychain Access** on user click when approval is needed), or reads
   a custom `sourcePath` / `~/.gemini/antigravity/oauth_creds.json` file. Calls
   `POST https://cloudcode-pa.googleapis.com/v1internal:loadCodeAssist` to resolve
   `cloudaicompanionProject` and tier name, then

@@ -1,7 +1,5 @@
 import CryptoKit
 import Foundation
-import LocalAuthentication
-import Security
 
 public enum ClaudeUsageFetchOutcome: Equatable, Sendable {
     case loaded(AIUsageSnapshot)
@@ -158,37 +156,25 @@ public struct ClaudeUsageFetcher: Sendable {
     }
 
     /// Reads a Claude Code Keychain entry. When `allowInteraction` is `false` (background refresh),
-    /// skips macOS Keychain prompts and reports `.interactionRequired` if the item exists but needs
-    /// one-time user approval.
+    /// never triggers a macOS Keychain password dialog and reports `.interactionRequired` if the
+    /// item exists but needs one-time user approval.
     public static func readKeychainToken(service: String, allowInteraction: Bool) -> ClaudeKeychainLookup {
-        var query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecReturnData as String: true,
-            kSecMatchLimit as String: kSecMatchLimitOne,
-        ]
-        if !allowInteraction {
-            let context = LAContext()
-            context.interactionNotAllowed = true
-            query[kSecUseAuthenticationContext as String] = context
-        }
-        var result: AnyObject?
-        let status = SecItemCopyMatching(query as CFDictionary, &result)
-        if status == errSecInteractionNotAllowed || status == errSecAuthFailed || status == errSecUserCanceled {
+        switch AIUsageSafeIO.readKeychainItem(service: service, allowInteraction: allowInteraction) {
+        case .interactionRequired:
             return .interactionRequired
-        }
-        guard status == errSecSuccess, let data = result as? Data else {
+        case .notFound:
+            return .notFound
+        case .data(let data):
+            if let token = extractAccessToken(from: data) {
+                return .token(token)
+            }
+            if let raw = AIUsageSafeIO.sanitizeHeaderToken(String(data: data, encoding: .utf8)),
+               !raw.hasPrefix("{")
+            {
+                return .token(raw)
+            }
             return .notFound
         }
-        if let token = extractAccessToken(from: data) {
-            return .token(token)
-        }
-        if let raw = AIUsageSafeIO.sanitizeHeaderToken(String(data: data, encoding: .utf8)),
-           !raw.hasPrefix("{")
-        {
-            return .token(raw)
-        }
-        return .notFound
     }
 
     // MARK: - Parsing

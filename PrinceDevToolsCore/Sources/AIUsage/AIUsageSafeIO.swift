@@ -1,7 +1,15 @@
 import Darwin
 import Foundation
+import LocalAuthentication
+import Security
 
-/// Safe, bounded file-reading helpers for local credential and SQLite files:
+enum KeychainReadResult: Equatable, Sendable {
+    case data(Data)
+    case interactionRequired
+    case notFound
+}
+
+/// Safe, bounded file-reading and non-prompting Keychain helpers for local credentials:
 /// rejects FIFOs/devices, foreign-owned files, control characters in paths, and oversized payloads.
 enum AIUsageSafeIO {
     static let maxCredentialBytes = 1_048_576 // 1 MiB
@@ -67,5 +75,67 @@ enum AIUsageSafeIO {
             data.append(buffer, count: n)
         }
         return nil
+    }
+
+    /// Reads a generic-password item from the macOS Keychain.
+    ///
+    /// On file-based `login.keychain-db`, `LAContext.interactionNotAllowed` alone does not suppress
+    /// legacy ACL password dialogs, while `kSecUseAuthenticationUISkip` suppresses the dialog by
+    /// omitting ACL-protected items (returning `errSecItemNotFound`). When `allowInteraction` is
+    /// `false`, we first probe item metadata (`kSecReturnAttributes`, which never prompts) and then
+    /// attempt a silent data read with both `kSecUseAuthenticationUISkip` and
+    /// `LAContext.interactionNotAllowed = true` so background refreshes never pop a password dialog
+    /// yet still distinguish missing items from items needing one-time user approval.
+    static func readKeychainItem(
+        service: String,
+        account: String? = nil,
+        allowInteraction: Bool
+    ) -> KeychainReadResult {
+        var base: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecMatchLimit as String: kSecMatchLimitOne,
+        ]
+        if let account {
+            base[kSecAttrAccount as String] = account
+        }
+
+        if !allowInteraction {
+            var existsQuery = base
+            existsQuery[kSecReturnAttributes as String] = true
+            var attrs: AnyObject?
+            let existsStatus = SecItemCopyMatching(existsQuery as CFDictionary, &attrs)
+            guard existsStatus == errSecSuccess else {
+                return .notFound
+            }
+
+            var silentQuery = base
+            silentQuery[kSecReturnData as String] = true
+            // Suppress both legacy login.keychain-db ACL prompts ("u_AuthUI": "u_AuthUIS") and
+            // Data Protection Keychain prompts (LAContext.interactionNotAllowed).
+            silentQuery[kSecUseAuthenticationUI as String] = kSecUseAuthenticationUISkip
+            let context = LAContext()
+            context.interactionNotAllowed = true
+            silentQuery[kSecUseAuthenticationContext as String] = context
+
+            var result: AnyObject?
+            let status = SecItemCopyMatching(silentQuery as CFDictionary, &result)
+            if status == errSecSuccess, let data = result as? Data {
+                return .data(data)
+            }
+            return .interactionRequired
+        }
+
+        var interactiveQuery = base
+        interactiveQuery[kSecReturnData as String] = true
+        var result: AnyObject?
+        let status = SecItemCopyMatching(interactiveQuery as CFDictionary, &result)
+        if status == errSecInteractionNotAllowed || status == errSecAuthFailed || status == errSecUserCanceled {
+            return .interactionRequired
+        }
+        guard status == errSecSuccess, let data = result as? Data else {
+            return .notFound
+        }
+        return .data(data)
     }
 }

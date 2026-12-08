@@ -1,7 +1,5 @@
 import Darwin
 import Foundation
-import LocalAuthentication
-import Security
 
 public enum AntigravityUsageFetchOutcome: Equatable, Sendable {
     case loaded(AIUsageSnapshot)
@@ -257,29 +255,21 @@ public struct AntigravityUsageFetcher: Sendable {
     // MARK: - Keychain (`agy` go-keyring-base64)
 
     public static func readKeychainCredentials(allowInteraction: Bool) -> AntigravityKeychainLookup {
-        var query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: keychainService,
-            kSecAttrAccount as String: keychainAccount,
-            kSecReturnData as String: true,
-            kSecMatchLimit as String: kSecMatchLimitOne,
-        ]
-        if !allowInteraction {
-            let context = LAContext()
-            context.interactionNotAllowed = true
-            query[kSecUseAuthenticationContext as String] = context
-        }
-        var result: AnyObject?
-        let status = SecItemCopyMatching(query as CFDictionary, &result)
-        if status == errSecInteractionNotAllowed || status == errSecAuthFailed || status == errSecUserCanceled {
+        switch AIUsageSafeIO.readKeychainItem(
+            service: keychainService,
+            account: keychainAccount,
+            allowInteraction: allowInteraction)
+        {
+        case .interactionRequired:
             return .interactionRequired
-        }
-        guard status == errSecSuccess, let data = result as? Data,
-              let parsed = parseGoKeyringPayload(data)
-        else {
+        case .notFound:
             return .notFound
+        case .data(let data):
+            guard let parsed = parseGoKeyringPayload(data) else {
+                return .notFound
+            }
+            return .credentials(accessToken: parsed.accessToken, email: parsed.email)
         }
-        return .credentials(accessToken: parsed.accessToken, email: parsed.email)
     }
 
     public static func parseGoKeyringPayload(_ data: Data) -> (accessToken: String, email: String?)? {

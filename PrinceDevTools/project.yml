@@ -36,7 +36,7 @@ targets:
         copy:
           destination: executables
       - package: PrinceDevToolsCore
-        products: [SystemHealth, PanelKit, LocalServers, Containers, CloudLogins, KeepAwake, AIUsage]
+        products: [SystemHealth, PanelKit, LocalServers, Containers, CloudLogins, KeepAwake, AIUsage, SessionRestore]
       - package: Sparkle
   KeepAwakeHelper:
     type: tool

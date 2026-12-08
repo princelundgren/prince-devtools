@@ -9,8 +9,8 @@ Everything in this repository is public: code, docs, commit messages, issues and
 - **Privacy is a product feature.** No telemetry, analytics, crash reporting or SDK that collects
   any of them. The app carries only `com.apple.security.automation.apple-events` (for Cloud
   Logins' custom Terminal commands).
-- **Subprocesses only in `CloudLogins` and `KeepAwakeHelper`.** System Health, LocalServers,
-  Containers and AIUsage read the kernel through its APIs, container runtimes through their Docker
+- **Subprocesses only in `CloudLogins`, `KeepAwakeHelper`, and `SessionRestore` (restore only).** System Health, LocalServers,
+  Containers, AIUsage, and SessionRestore's discovery/snapshotting read the kernel through its APIs, container runtimes through their Docker
   Engine API sockets, and AI quota endpoints over `URLSession` (with read-only credential/SQLite
   reads and `libproc` loopback discovery), and open other apps only through `NSWorkspace`. `CloudLogins` runs the cloud CLIs
   directly by executable and argument list (never through a shell string) for user-initiated logins
@@ -19,7 +19,9 @@ Everything in this repository is public: code, docs, commit messages, issues and
   user-approved Custom commands to Terminal (by bundle identifier) as a `do script` Apple event,
   never as AppleScript source. `KeepAwakeHelper` (an `SMAppService.daemon` registered only on user
   action) runs `/usr/bin/pmset` directly by executable and argument list (`-a disablesleep 0|1`),
-  never through a shell string.
+  never through a shell string. `SessionRestore` invokes `orca`, `hc`, or `herdr-app` directly by
+  executable and argument list (never through a shell string) only on explicit user-initiated
+  restore.
 - **Changes land through a pull request**, with signed commits.
 - **CI runs on the maintainer's self-hosted pool `prince-devtools-macos`**, a fresh macOS VM per
   job with Xcode 27.2 selected, no secrets and no local network. A fork's pull request runs on

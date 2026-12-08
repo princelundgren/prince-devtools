@@ -106,7 +106,10 @@ single app must not become overwhelming (owner).
   own design is `2026-12-07-keep-awake-design.md`, plus `print-keepawake-requirement` for release
   verification), `AIUsage` (Claude, Kiro and Gemini/Antigravity quota fetching, multi-account
   settings, threshold evaluation and wording, no AppKit; its own design is
-  `2026-12-08-ai-usage-design.md`). Tests per target.
+  `2026-12-08-ai-usage-design.md`), `SessionRestore` (subprocess-free live discovery and
+  snapshotting of Claude Code, Kiro CLI and Antigravity sessions across Orca and Herdr.app, plus
+  user-initiated restore via terminal CLIs, no AppKit; its own design is
+  `2026-12-08-session-restore-design.md`). Tests per target.
 - CI, CodeQL, the Claude review workflow, Dependabot and `release.yml` adapted from
   prince-clockin. CI and the release's test job run on the maintainer's self-hosted pool
   `prince-devtools-macos`, a fresh macOS VM per job, as prince-clockin's do (owner,
@@ -202,16 +205,18 @@ single app must not become overwhelming (owner).
     badges so warning (yellow) and critical (red) cells stand out immediately with their distinct
     symbol and subtle tint.
   - **Controls (left column)**: tactile cards for direct actions — **Keep Awake** (`KeepAwakeRowView`)
-    with a native macOS switch and a disclosure row for timers, and **Logins** (`LoginsControlCard`)
-    with status, account detail, disclosure, and inline **Log In** button when due.
+    with a native macOS switch and a disclosure row for timers, **Logins** (`LoginsControlCard`)
+    with status, account detail, disclosure, and inline **Log In** button when due, and **Sessions**
+    (`SessionsControlCard`) with live/restorable counts, disclosure, and inline **Restore** button
+    when saved sessions are not currently running.
   - **Monitors (right column)**: one calm grouped surface (`ToolGroupView`) with hairline dividers
     and borderless hover rows (`ToolRowView`) for **Servers**, **Containers**, and **AI Usage**.
   States use distinct symbols as well as colour (yellow, red, and active accents), with Increase
   Contrast variants, and each element exposes a concise VoiceOver label and hint.
 - **A tool that opens a second view** (Keep Awake, `2026-12-07-keep-awake-design.md`,
   Servers, `2026-11-26-localhost-servers-design.md`, Containers,
-  `2026-11-27-containers-design.md`, Logins, `2026-12-06-cloud-logins-design.md`, and AI Usage,
-  `2026-12-08-ai-usage-design.md`): a click shows the panel's second view in place of the bento
+  `2026-11-27-containers-design.md`, Logins, `2026-12-06-cloud-logins-design.md`, AI Usage,
+  `2026-12-08-ai-usage-design.md`, and Sessions, `2026-12-08-session-restore-design.md`): a click shows the panel's second view in place of the bento
   grid, under a header with Back and the tool's title. The update banner (when ready) stays, the
   panel keeps its 520 pt width, and it opens on the main page each time (except when a Cloud Logins
   or Keep Awake notification opens it directly on that tool's view).
@@ -369,16 +374,21 @@ Owner's requirement: no idle CPU, few idle wakeups, low RAM, no leaks.
   list is shown (`2026-11-26-localhost-servers-design.md`, "When it scans"), and the containers
   tool reads the runtimes' sockets on the same occasions, but never runs two scans at once
   (`2026-11-27-containers-design.md`, "When it scans").
-- **No subprocesses in System Health, LocalServers, Containers or AIUsage**; Cloud Logins runs the cloud
+- **No subprocesses in System Health, LocalServers, Containers, AIUsage, or SessionRestore's
+  discovery/snapshotting**; Cloud Logins runs the cloud
   CLIs directly by executable and argument list (never through a shell string) for user-initiated
   logins and event-triggered validity checks, plus a fixed login-shell invocation (`zsh`/`bash`,
   with a 5 s timeout, cached once it succeeds) on the first CLI invocation to resolve `PATH`
-  (`2026-12-06-cloud-logins-design.md`), and `KeepAwakeHelper` (an `SMAppService.daemon`
+  (`2026-12-06-cloud-logins-design.md`), `KeepAwakeHelper` (an `SMAppService.daemon`
   registered only on user action) runs `/usr/bin/pmset` directly by executable and argument list
-  (`-a disablesleep 0|1`), never through a shell string (`2026-12-07-keep-awake-design.md`). While
+  (`-a disablesleep 0|1`), never through a shell string (`2026-12-07-keep-awake-design.md`), and
+  `SessionRestore` invokes `orca`, `hc`, or `herdr-app` directly by executable and argument list
+  only on explicit user-initiated restore (`2026-12-08-session-restore-design.md`). While
   the panel is closed, no polling of other apps and
-  no per-process scan except the busy-process one, which the tick runs only while the machine is
-  busy enough for a process to be at its clearing share (see "One busy process"). A scan of the
+  no per-process scan except the busy-process one (which the tick runs only while the machine is
+  busy enough for a process to be at its clearing share; see "One busy process") and
+  `SessionRestore`'s low-frequency background snapshot timer (1–30 min, default 5 min, 10 %
+  tolerance, paused on sleep, disabled when auto-snapshot is off). A scan of the
   user's 890 processes' CPU time measured 0.8 to 1.0 ms of CPU on a 12-core Mac, 2026-11-26, about
   0.017 ms/s at one a minute; reading every path as well took 2.3 to 3.8 ms, which would break the
   CPU budget below on a busy Mac.

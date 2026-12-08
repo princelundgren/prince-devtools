@@ -7,7 +7,7 @@ A macOS menu bar app that gathers a developer's everyday status and one-click ac
 panel, in place of a menu bar app for each job.
 
 **Status:** being built; there is no release yet. Its tools are system health, localhost
-servers, containers, cloud logins, keep awake and AI usage.
+servers, containers, cloud logins, keep awake, AI usage and session restore.
 
 ## What it does
 
@@ -36,6 +36,9 @@ servers, containers, cloud logins, keep awake and AI usage.
 - **AI usage**: tracks quota and credit usage across Claude, Kiro and Gemini (Antigravity) accounts
   with configurable yellow/red attention thresholds, auto-discovered local profiles and optional
   extra accounts in Settings.
+- **Session restore**: snapshots running Claude Code, Kiro CLI and Antigravity (`agy`) sessions
+  across Orca and Herdr.app without background subprocesses, preserves the last non-empty snapshot
+  across restarts, and restores non-running sessions into their own tabs with one click.
 - **Cheap to run**: no idle CPU, about one wakeup a minute until the panel is first opened, low
   RAM.
 - **Private**: no telemetry, analytics or crash reporting.

@@ -177,17 +177,24 @@ public struct KiroUsageFetcher: Sendable {
         }
         sqlite3_busy_timeout(db, 250)
 
-        let tokenJSON = queryOptionalValue(db: db, sql: "SELECT value FROM auth_kv WHERE key = 'kirocli:odic:token'")
-            ?? queryOptionalValue(db: db, sql: "SELECT value FROM auth_kv WHERE key = 'kirocli:social:token'")
-            ?? queryOptionalValue(db: db, sql: "SELECT value FROM auth_kv WHERE key = 'kirocli:external-idp:token'")
-            ?? queryOptionalValue(db: db, sql: "SELECT value FROM auth_kv WHERE key LIKE 'kirocli:%:token' LIMIT 1")
-        guard let tokenJSON,
-              let accessToken = AIUsageSafeIO.sanitizeHeaderToken(jsonString(in: tokenJSON, key: "access_token"))
-        else {
+        let tokenQueries = [
+            "SELECT value FROM auth_kv WHERE key = 'kirocli:odic:token'",
+            "SELECT value FROM auth_kv WHERE key = 'kirocli:social:token'",
+            "SELECT value FROM auth_kv WHERE key = 'kirocli:external-idp:token'",
+            "SELECT value FROM auth_kv WHERE key LIKE 'kirocli:%:token'",
+        ]
+        var resolvedToken: String?
+        for sql in tokenQueries {
+            if let token = try queryFirstValidToken(db: db, sql: sql) {
+                resolvedToken = token
+                break
+            }
+        }
+        guard let accessToken = resolvedToken else {
             throw KiroIdentityError.noToken
         }
 
-        let profileJSON = queryOptionalValue(
+        let profileJSON = try queryOptionalValue(
             db: db,
             sql: "SELECT value FROM state WHERE key = 'api.codewhisperer.profile'")
         let profileARN: String?
@@ -203,15 +210,42 @@ public struct KiroUsageFetcher: Sendable {
         return KiroIdentity(accessToken: accessToken, profileARN: profileARN)
     }
 
-    private static func queryOptionalValue(db: OpaquePointer, sql: String) -> String? {
+    private static func queryFirstValidToken(db: OpaquePointer, sql: String) throws -> String? {
         var statement: OpaquePointer?
-        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK, let statement else {
-            return nil
+        let prepareCode = sqlite3_prepare_v2(db, sql, -1, &statement, nil)
+        if prepareCode == SQLITE_ERROR { return nil }
+        guard prepareCode == SQLITE_OK, let statement else {
+            throw KiroIdentityError.databaseError(String(cString: sqlite3_errmsg(db)))
         }
         defer { sqlite3_finalize(statement) }
-        guard sqlite3_step(statement) == SQLITE_ROW, let text = sqlite3_column_text(statement, 0) else {
-            return nil
+        while true {
+            let stepCode = sqlite3_step(statement)
+            if stepCode == SQLITE_DONE { return nil }
+            guard stepCode == SQLITE_ROW else {
+                throw KiroIdentityError.databaseError(String(cString: sqlite3_errmsg(db)))
+            }
+            if let text = sqlite3_column_text(statement, 0),
+               let token = AIUsageSafeIO.sanitizeHeaderToken(jsonString(in: String(cString: text), key: "access_token"))
+            {
+                return token
+            }
         }
+    }
+
+    private static func queryOptionalValue(db: OpaquePointer, sql: String) throws -> String? {
+        var statement: OpaquePointer?
+        let prepareCode = sqlite3_prepare_v2(db, sql, -1, &statement, nil)
+        if prepareCode == SQLITE_ERROR { return nil }
+        guard prepareCode == SQLITE_OK, let statement else {
+            throw KiroIdentityError.databaseError(String(cString: sqlite3_errmsg(db)))
+        }
+        defer { sqlite3_finalize(statement) }
+        let stepCode = sqlite3_step(statement)
+        if stepCode == SQLITE_DONE { return nil }
+        guard stepCode == SQLITE_ROW else {
+            throw KiroIdentityError.databaseError(String(cString: sqlite3_errmsg(db)))
+        }
+        guard let text = sqlite3_column_text(statement, 0) else { return nil }
         return String(cString: text)
     }
 

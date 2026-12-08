@@ -197,7 +197,7 @@ final class AIUsageMonitor {
         settings = clamped
         store.save(clamped)
 
-        let existingByID = Dictionary(uniqueKeysWithValues: statuses.map { ($0.id, $0) })
+        let existingByID = Dictionary(statuses.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         statuses = clamped.accounts.map { account in
             if let existing = existingByID[account.id] {
                 return AIAccountStatus(config: account, state: existing.state, lastSnapshot: existing.lastSnapshot)
@@ -209,7 +209,7 @@ final class AIUsageMonitor {
             scheduleTimer()
         }
         if triggerRefresh && !isSleeping {
-            refresh(force: false)
+            refresh(force: false, restartIfRefreshing: true)
         }
     }
 
@@ -224,9 +224,9 @@ final class AIUsageMonitor {
         timer = scheduled
     }
 
-    private func refresh(force: Bool) {
+    private func refresh(force: Bool, restartIfRefreshing: Bool = false) {
         guard !isSleeping else { return }
-        if !force, isRefreshing { return }
+        if !force, !restartIfRefreshing, isRefreshing { return }
         cancelInFlightRefresh()
 
         let accountsToFetch = settings.accounts.filter(\.isEnabled)
@@ -236,7 +236,7 @@ final class AIUsageMonitor {
         }
 
         let now = Date()
-        let currentByID = Dictionary(uniqueKeysWithValues: statuses.map { ($0.id, $0) })
+        let currentByID = Dictionary(statuses.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let eligible = accountsToFetch.filter { account in
             if force { return true }
             if case .rateLimited(let retryAfter) = currentByID[account.id]?.state,
@@ -251,7 +251,7 @@ final class AIUsageMonitor {
         isRefreshing = true
         for account in eligible {
             if let index = statuses.firstIndex(where: { $0.id == account.id }),
-               statuses[index].lastSnapshot == nil
+               statuses[index].state == .idle
             {
                 statuses[index].state = .loading
             }

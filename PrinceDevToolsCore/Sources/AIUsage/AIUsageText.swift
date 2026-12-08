@@ -135,7 +135,11 @@ public enum AIUsageText {
 
     public static func displayTitle(for account: AIAccountConfig) -> String {
         let trimmed = account.label.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.isEmpty || trimmed.caseInsensitiveCompare("Default") == .orderedSame {
+        if trimmed.isEmpty
+            || trimmed.caseInsensitiveCompare("Default") == .orderedSame
+            || trimmed.caseInsensitiveCompare(account.provider.shortName) == .orderedSame
+            || trimmed.caseInsensitiveCompare(account.provider.displayName) == .orderedSame
+        {
             return account.provider.displayName
         }
         return "\(account.provider.shortName) · \(trimmed)"

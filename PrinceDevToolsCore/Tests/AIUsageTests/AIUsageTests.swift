@@ -237,6 +237,44 @@ struct AIUsageTests {
         #expect(snapshot.windows[1].usedPercent == 40.0)
     }
 
+    @Test("Antigravity brackets raw IPv6 loopback host in GetUserStatus URL")
+    func antigravityIPv6Loopback() async throws {
+        let payload = #"""
+        {
+          "userStatus": {
+            "cascadeModelConfigData": {
+              "clientModelConfigs": [
+                {
+                  "label": "Gemini 4",
+                  "modelOrAlias": { "model": "gemini-4" },
+                  "quotaInfo": { "remainingFraction": 0.50 }
+                }
+              ]
+            }
+          }
+        }
+        """#
+        let loopbackTransport = FakeTransport { request in
+            #expect(request.url?.absoluteString == "https://[::1]:43124/exa.language_server_pb.LanguageServerService/GetUserStatus")
+            return (Data(payload.utf8), makeHTTPResponse(url: request.url!, statusCode: 200))
+        }
+        let remoteTransport = FakeTransport { req in (Data(), makeHTTPResponse(url: req.url!, statusCode: 500)) }
+        let emptyHome = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let fetcher = AntigravityUsageFetcher(
+            remoteTransport: remoteTransport,
+            loopbackTransport: loopbackTransport,
+            localEndpointDiscovery: { [AntigravityLocalEndpoint(host: "::1", port: 43124, csrfToken: "tok")] },
+            keychainReader: { _ in .notFound },
+            homeDirectory: emptyHome)
+        let outcome = await fetcher.fetch(account: AIAccountConfig(provider: .antigravity, label: "Default", isAutoDiscovered: true))
+        guard case .loaded(let snapshot) = outcome else {
+            Issue.record("Expected loaded IPv6 snapshot, got \(outcome)")
+            return
+        }
+        #expect(snapshot.windows.count == 1)
+        #expect(snapshot.windows[0].usedPercent == 50.0)
+    }
+
     @Test("Antigravity decodes go-keyring-base64 Keychain payload and resolves project via loadCodeAssist")
     func antigravityKeychainAndLoadCodeAssist() async throws {
         let rawJSON = #"{"id_token_email":"dev@example.com","token":{"access_token":"agy-tok"}}"#

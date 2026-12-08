@@ -56,16 +56,17 @@ and **Gemini (Antigravity)** accounts, with panel and menu bar attention when a 
      `~/.claude`.
   2. macOS Keychain generic password (`SecItemCopyMatching` with `LAContext.interactionNotAllowed = true`
      on background refreshes so it never prompts uninvited; returns `.needsKeychainAccess` when
-     `errSecInteractionNotAllowed` / `errSecAuthFailed` so the user can approve once from the panel)
-     under service `"Claude Code-credentials"` for the default directory, or
-     `"Claude Code-credentials-<8-char-sha256-of-path>"` for a custom `CLAUDE_CONFIG_DIR`.
+     `errSecInteractionNotAllowed` / `errSecAuthFailed` / `errSecUserCanceled` so the user can
+     approve once from the panel) under service `"Claude Code-credentials"` for the default
+     directory, or `"Claude Code-credentials-<8-char-sha256-of-path>"` for a custom
+     `CLAUDE_CONFIG_DIR`.
 - **Endpoint:** `GET https://api.anthropic.com/api/oauth/usage` with
   `Authorization: Bearer <token>`, `anthropic-beta: oauth-2025-04-20`, `Accept: application/json`,
   and `User-Agent: claude-code/2.1.0`.
 - **Windows parsed:** `five_hour` ("5h session"), `seven_day` ("7d weekly"), and optional
   `seven_day_sonnet` ("7d Sonnet") and `seven_day_opus` ("7d Opus"), each with `utilization`
   (0–100 %) and ISO-8601 `resets_at`.
-- **Rate limits and auth errors:** HTTP `401` maps to `.needsSignIn`; HTTP `429` parses
+- **Rate limits and auth errors:** HTTP `401` and `403` map to `.needsSignIn`; HTTP `429` parses
   `Retry-After` (default 5 min backoff), records `.rateLimited(retryAfter:)`, and preserves the
   previous snapshot until the window expires.
 
@@ -100,10 +101,10 @@ and **Gemini (Antigravity)** accounts, with panel and menu bar attention when a 
   `https://cloudcode-pa.googleapis.com/v1internal:fetchAvailableModels`) with
   `User-Agent: antigravity/hub/2.38.0 darwin/<arch>`.
 - **Local loopback path (default auto-discovered account):** discovers the current user's running
-  `agy` or Antigravity `language_server` listening TCP ports on `127.0.0.1` via `libproc`
+  `agy` or Antigravity `language_server` listening TCP ports on `127.0.0.1` / `::1` via `libproc`
   (`proc_listpids`, `proc_pidpath`, `proc_pidinfo`) and reads `--csrf_token` /
   `ANTIGRAVITY_SERVER_CSRF_TOKEN` via `KERN_PROCARGS2`, querying
-  `POST https://127.0.0.1:<port>/exa.language_server_pb.LanguageServerService/GetUserStatus` with
+  `POST https://<host>:<port>/exa.language_server_pb.LanguageServerService/GetUserStatus` with
   `Connect-Protocol-Version: 1` and `X-Codeium-Csrf-Token`. A dedicated loopback-only
   `URLSessionDelegate` trusts the local self-signed certificate strictly for `127.0.0.1` and
   `::1`.

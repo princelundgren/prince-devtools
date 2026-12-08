@@ -80,7 +80,7 @@ public final class AIUsageHTTPClient: AIUsageHTTPTransport, @unchecked Sendable 
             let host = challenge.protectionSpace.host.lowercased()
             guard trustLoopbackSelfSigned,
                   challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
-                  host == "127.0.0.1" || host == "::1",
+                  host == "127.0.0.1" || host == "::1" || host == "[::1]",
                   let trust = challenge.protectionSpace.serverTrust
             else {
                 completionHandler(.performDefaultHandling, nil)

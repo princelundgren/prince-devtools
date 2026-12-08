@@ -339,7 +339,10 @@ public struct AntigravityUsageFetcher: Sendable {
                 .utf8)
         for endpoint in endpoints {
             if Task.isCancelled { return .error("Cancelled") }
-            guard let url = URL(string: "https://\(endpoint.host):\(endpoint.port)\(Self.getUserStatusPath)") else { continue }
+            let urlHost = (endpoint.host.contains(":") && !endpoint.host.hasPrefix("["))
+                ? "[\(endpoint.host)]"
+                : endpoint.host
+            guard let url = URL(string: "https://\(urlHost):\(endpoint.port)\(Self.getUserStatusPath)") else { continue }
             var request = URLRequest(url: url)
             request.httpMethod = "POST"
             request.timeoutInterval = 4
@@ -605,7 +608,7 @@ public struct AntigravityUsageFetcher: Sendable {
                 var v6 = ini.insi_laddr.ina_6
                 var buf = [CChar](repeating: 0, count: Int(INET6_ADDRSTRLEN))
                 let str = inet_ntop(AF_INET6, &v6, &buf, socklen_t(INET6_ADDRSTRLEN)).map { String(cString: $0) }
-                host = (str == "::1" || str == "::") ? "[::1]" : nil
+                host = (str == "::1" || str == "::") ? "::1" : nil
             } else {
                 host = nil
             }

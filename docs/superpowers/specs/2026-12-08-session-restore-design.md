@@ -58,7 +58,8 @@ parent PID (`PROC_PIDTBSDINFO`), and argv + environment (`KERN_PROCARGS2`).
 ### Agent session resolution
 
 - **Claude Code:**
-  - Matches processes whose executable or argv identifies Claude Code and whose PID appears in
+  - Matches processes whose executable name is `claude` or a semantic-version binary (`X.Y.Z`), or
+    `node` processes whose `argv` references `claude`, and whose PID appears in
     `<configDir>/sessions/<pid>.json`, where `configDir` is `CLAUDE_CONFIG_DIR` from the process
     environment (or `~/.claude` by default).
   - Reads `sessionId` and `cwd` from the session JSON.
@@ -122,8 +123,8 @@ for Kiro; existing directory on disk) and restored sequentially:
     `focus: false`.
 
 CLI executables (`orca`, `hc`, `herdr-app`) are resolved from optional user overrides in Settings,
-then standard locations (`/usr/local/bin`, `/opt/homebrew/bin`, `~/.local/bin`) and the login shell
-`PATH` cache.
+then standard locations (`~/.local/bin`, `/opt/homebrew/bin`, `/usr/local/bin`, `/usr/bin`) and
+the process `PATH`, rejecting directories.
 
 ## UI
 

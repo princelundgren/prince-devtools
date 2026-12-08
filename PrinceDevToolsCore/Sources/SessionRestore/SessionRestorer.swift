@@ -67,7 +67,7 @@ public enum SessionRestorer {
         case .claude, .antigravity:
             return UUID(uuidString: id) != nil
         case .kiro:
-            return id.unicodeScalars.allSatisfy { scalar in
+            return !id.hasPrefix("-") && id.unicodeScalars.allSatisfy { scalar in
                 (scalar >= "a" && scalar <= "z")
                     || (scalar >= "A" && scalar <= "Z")
                     || (scalar >= "0" && scalar <= "9")
@@ -119,6 +119,7 @@ public enum SessionRestorer {
 
     public static func resumeArgv(for session: SavedSession) -> [String]? {
         guard isValidSessionID(session.sessionID, agent: session.agent) else { return nil }
+        guard session.launchDirectory.rangeOfCharacter(from: .controlCharacters) == nil else { return nil }
         switch session.agent {
         case .claude:
             var argv: [String] = []
@@ -154,7 +155,8 @@ public enum SessionRestorer {
         directoryExists: (String) -> Bool,
         resolveCLI: (String) -> String?
     ) -> [RestorePlanItem] {
-        sessions.map { session in
+        var claimedHerdrHandles: Set<String> = []
+        return sessions.map { session in
             if liveSessionIDs.contains(session.id) {
                 return .skipAlreadyLive(session)
             }
@@ -185,13 +187,17 @@ public enum SessionRestorer {
                 return .run(session, .orcaCreate(executable: orcaPath, arguments: args))
 
             case .herdr:
-                if let info = herdrTerminals[session.terminalHandle], info.isLive && info.isIdle {
+                if !claimedHerdrHandles.contains(session.terminalHandle),
+                   let info = herdrTerminals[session.terminalHandle],
+                   info.isLive && info.isIdle
+                {
                     guard let hcPath = resolveCLI("hc") else {
                         return .skipMissingCLI(session, toolName: "hc")
                     }
                     guard let command = resumeCommand(for: session) else {
                         return .skipInvalid(session, reason: "Unsafe path or argument")
                     }
+                    claimedHerdrHandles.insert(session.terminalHandle)
                     return .run(
                         session,
                         .herdrSend(
@@ -218,7 +224,12 @@ public enum SessionRestorer {
         settings: SessionRestoreSettings,
         homeDirectory: String = NSHomeDirectory(),
         environmentPath: String? = ProcessInfo.processInfo.environment["PATH"],
-        isExecutable: (String) -> Bool = { FileManager.default.isExecutableFile(atPath: $0) }
+        isExecutable: (String) -> Bool = { path in
+            var isDir: ObjCBool = false
+            return FileManager.default.fileExists(atPath: path, isDirectory: &isDir)
+                && !isDir.boolValue
+                && FileManager.default.isExecutableFile(atPath: path)
+        }
     ) -> String? {
         let override: String
         switch name {
@@ -303,31 +314,57 @@ public enum SessionRestorer {
                 process.environment = env
 
                 let stderrPipe = Pipe()
-                process.standardOutput = Pipe()
+                process.standardInput = FileHandle.nullDevice
+                process.standardOutput = FileHandle.nullDevice
                 process.standardError = stderrPipe
+
+                let stderrBuffer = BoundedStderrBuffer(limit: 4096)
+                let readHandle = stderrPipe.fileHandleForReading
+                readHandle.readabilityHandler = { handle in
+                    let chunk = handle.availableData
+                    guard !chunk.isEmpty else {
+                        handle.readabilityHandler = nil
+                        return
+                    }
+                    stderrBuffer.append(chunk)
+                }
+
+                let exited = DispatchSemaphore(value: 0)
+                process.terminationHandler = { _ in
+                    exited.signal()
+                }
 
                 do {
                     try process.run()
                 } catch {
+                    readHandle.readabilityHandler = nil
+                    try? readHandle.close()
+                    try? stderrPipe.fileHandleForWriting.close()
                     continuation.resume(returning: .failure(error))
                     return
                 }
 
-                let deadline = Date().addingTimeInterval(15)
-                while process.isRunning && Date() < deadline {
-                    Thread.sleep(forTimeInterval: 0.05)
-                }
-                if process.isRunning {
+                // Close parent's write end so EOF arrives as soon as the child closes stderr.
+                try? stderrPipe.fileHandleForWriting.close()
+
+                let waitResult = exited.wait(timeout: .now() + .seconds(15))
+                if waitResult == .timedOut {
                     process.terminate()
+                    _ = exited.wait(timeout: .now() + .seconds(1))
+                    readHandle.readabilityHandler = nil
+                    try? readHandle.close()
                     continuation.resume(returning: .failure(RestoreProcessError.timedOut))
                     return
                 }
 
+                process.waitUntilExit()
+                readHandle.readabilityHandler = nil
+                try? readHandle.close()
+
                 if process.terminationStatus == 0 {
                     continuation.resume(returning: .success(()))
                 } else {
-                    let errData = stderrPipe.fileHandleForReading.readDataToEndOfFile()
-                    let errText = String(decoding: errData, as: UTF8.self)
+                    let errText = String(decoding: stderrBuffer.snapshot(), as: UTF8.self)
                         .trimmingCharacters(in: .whitespacesAndNewlines)
                     let message = errText.isEmpty
                         ? "Exited with status \(process.terminationStatus)"
@@ -335,6 +372,31 @@ public enum SessionRestorer {
                     continuation.resume(returning: .failure(RestoreProcessError.failed(message)))
                 }
             }
+        }
+    }
+
+    private final class BoundedStderrBuffer: @unchecked Sendable {
+        private let lock = NSLock()
+        private let limit: Int
+        private var data = Data()
+
+        init(limit: Int) {
+            self.limit = limit
+        }
+
+        func append(_ chunk: Data) {
+            lock.lock()
+            if data.count < limit {
+                data.append(chunk.prefix(limit - data.count))
+            }
+            lock.unlock()
+        }
+
+        func snapshot() -> Data {
+            lock.lock()
+            let copy = data
+            lock.unlock()
+            return copy
         }
     }
 
@@ -352,6 +414,11 @@ public enum SessionRestorer {
     }
 
     private static func encodeHerdrNewTabPayload(session: SavedSession, argv: [String]) -> String? {
+        if let spaceID = session.terminalSpaceID,
+           spaceID.rangeOfCharacter(from: .controlCharacters) != nil
+        {
+            return nil
+        }
         let payload = HerdrNewTabPayload(
             name: sanitizeTitle(session.displayTitle),
             space: session.terminalSpaceID,

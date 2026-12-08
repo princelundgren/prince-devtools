@@ -28,6 +28,21 @@ struct SessionRestoreTests {
         #expect(ProcArgsParser.parseProcArgs2([1, 0, 0]) == nil)
     }
 
+    @Test func parsesProcArgs2WhenFinalArgumentIsEmptyString() {
+        let buffer = makeProcArgs2Buffer(
+            execPath: "/usr/local/bin/claude",
+            argv: ["claude", "--append-system-prompt", ""],
+            env: [
+                "ORCA_TERMINAL_HANDLE=orca-empty-arg",
+                "CLAUDE_CONFIG_DIR=/Users/dev/.claude-2",
+            ])
+
+        let parsed = ProcArgsParser.parseProcArgs2(buffer)
+        #expect(parsed?.argv == ["claude", "--append-system-prompt", ""])
+        #expect(parsed?.env["ORCA_TERMINAL_HANDLE"] == "orca-empty-arg")
+        #expect(parsed?.env["CLAUDE_CONFIG_DIR"] == "/Users/dev/.claude-2")
+    }
+
     // MARK: - Discovery parsers
 
     @Test func classifiesAgentProcessNames() {
@@ -418,6 +433,243 @@ struct SessionRestoreTests {
             now: now)
         #expect(liveCard.value == "2 live")
         #expect(liveCard.restorableCount == 0)
+    }
+
+    @Test func siblingKiroLeasesSharingParentPIDResolveIndependently() {
+        let home = "/Users/dev"
+        let files: [String: Data] = [
+            "\(home)/.kiro/session-leases/sess_a.lease": Data("""
+            {"sessionId":"sess_a","pid":201,"parentPid":100}
+            """.utf8),
+            "\(home)/.kiro/session-leases/sess_b.lease": Data("""
+            {"sessionId":"sess_b","pid":202,"parentPid":100}
+            """.utf8),
+        ]
+        let source = SessionDiscoverySource(
+            ownPIDs: { [201, 202] },
+            processName: { _ in "kiro-cli-chat" },
+            procArgs: { pid in
+                ProcArgs(argv: ["kiro-cli", "chat"], env: ["ORCA_TERMINAL_HANDLE": "o-\(pid)"])
+            },
+            processCWD: { _ in "/Users/dev/repo" },
+            parentPID: { _ in 100 },
+            openVnodePaths: { _ in [] },
+            homeDirectory: home,
+            readFile: { files[$0.path] },
+            listDirectory: { url in
+                guard url.path == "\(home)/.kiro/session-leases" else { return [] }
+                return [
+                    URL(fileURLWithPath: "\(home)/.kiro/session-leases/sess_a.lease"),
+                    URL(fileURLWithPath: "\(home)/.kiro/session-leases/sess_b.lease"),
+                ]
+            },
+            readAgyTitle: { _, _ in nil })
+
+        let sessions = SessionDiscoverer.scan(source: source)
+        #expect(Set(sessions.map(\.sessionID)) == ["sess_a", "sess_b"])
+    }
+
+    @Test func discoversNodeLaunchedClaudeCodeByArgv() {
+        let uuid = "55555555-5555-4555-8555-555555555555"
+        let home = "/Users/dev"
+        let files: [String: Data] = [
+            "\(home)/.claude/sessions/301.json": Data("""
+            {"pid":301,"sessionId":"\(uuid)","cwd":"/Users/dev/web"}
+            """.utf8),
+        ]
+        let source = SessionDiscoverySource(
+            ownPIDs: { [301, 302] },
+            processName: { _ in "node" },
+            procArgs: { pid in
+                if pid == 301 {
+                    return ProcArgs(
+                        argv: ["node", "/opt/homebrew/lib/node_modules/@anthropic-ai/claude-code/cli.js"],
+                        env: ["ORCA_TERMINAL_HANDLE": "o-node"])
+                }
+                return ProcArgs(argv: ["node", "server.js"], env: ["ORCA_TERMINAL_HANDLE": "o-other"])
+            },
+            processCWD: { _ in "/Users/dev/web" },
+            parentPID: { _ in 100 },
+            openVnodePaths: { _ in [] },
+            homeDirectory: home,
+            readFile: { files[$0.path] },
+            listDirectory: { _ in [] },
+            readAgyTitle: { _, _ in nil })
+
+        let sessions = SessionDiscoverer.scan(source: source)
+        #expect(sessions.count == 1)
+        #expect(sessions[0].agent == .claude)
+        #expect(sessions[0].sessionID == uuid)
+    }
+
+    @Test func herdrForegroundWithMissingPIDFailsSafeToNotIdle() {
+        let json = """
+        {
+          "terminals": {
+            "1": {
+              "address": "t8",
+              "state": "live",
+              "pid": 1000,
+              "foreground": {}
+            }
+          }
+        }
+        """
+        let map = SessionDiscoverer.parseHerdrTerminals(Data(json.utf8))
+        #expect(map["t8"]?.isLive == true)
+        #expect(map["t8"]?.isIdle == false)
+    }
+
+    @Test func planRestoreClaimsEachIdleHerdrHandleAtMostOnce() {
+        let s1 = SavedSession(
+            agent: .antigravity,
+            sessionID: "11111111-1111-4111-8111-111111111111",
+            cwd: "/Users/dev/a",
+            terminal: .herdr,
+            terminalHandle: "t5")
+        let s2 = SavedSession(
+            agent: .antigravity,
+            sessionID: "22222222-2222-4222-8222-222222222222",
+            cwd: "/Users/dev/b",
+            terminal: .herdr,
+            terminalHandle: "t5")
+
+        let plan = SessionRestorer.planRestore(
+            sessions: [s1, s2],
+            liveSessionIDs: [],
+            herdrTerminals: ["t5": HerdrTerminalInfo(address: "t5", isLive: true, isIdle: true)],
+            directoryExists: { _ in true },
+            resolveCLI: { "/usr/local/bin/\($0)" })
+
+        #expect(plan.count == 2)
+        if case .run(_, .herdrSend) = plan[0] {} else {
+            Issue.record("Expected first session on shared handle to use herdrSend")
+        }
+        if case .run(_, .herdrNewTab) = plan[1] {} else {
+            Issue.record("Expected second session on shared handle to fall back to herdrNewTab")
+        }
+    }
+
+    @Test func rejectsLeadingDashKiroIDAndControlCharsInPaths() {
+        #expect(!SessionRestorer.isValidSessionID("--help", agent: .kiro))
+        #expect(!SessionRestorer.isValidSessionID("-r", agent: .kiro))
+
+        let badCWD = SavedSession(
+            agent: .antigravity,
+            sessionID: "11111111-1111-4111-8111-111111111111",
+            cwd: "/Users/dev/bad\npath",
+            terminal: .herdr,
+            terminalHandle: "t1")
+        #expect(SessionRestorer.resumeArgv(for: badCWD) == nil)
+        #expect(SessionRestorer.resumeCommand(for: badCWD) == nil)
+    }
+
+    @Test func executeRestoreSummarizesOutcomesAndFormatsMessage() async {
+        let s1 = SavedSession(
+            agent: .antigravity,
+            sessionID: "11111111-1111-4111-8111-111111111111",
+            cwd: "/Users/dev/a",
+            terminal: .orca,
+            terminalHandle: "o1")
+        let s2 = SavedSession(
+            agent: .antigravity,
+            sessionID: "22222222-2222-4222-8222-222222222222",
+            cwd: "/Users/dev/b",
+            terminal: .orca,
+            terminalHandle: "o2")
+        let s3 = SavedSession(
+            agent: .antigravity,
+            sessionID: "33333333-3333-4333-8333-333333333333",
+            cwd: "/Users/dev/c",
+            terminal: .orca,
+            terminalHandle: "o3")
+        let s4 = SavedSession(
+            agent: .antigravity,
+            sessionID: "44444444-4444-4444-8444-444444444444",
+            cwd: "/Users/dev/d",
+            terminal: .orca,
+            terminalHandle: "o4")
+
+        struct DummyError: LocalizedError {
+            var errorDescription: String? { "boom" }
+        }
+
+        let plan: [RestorePlanItem] = [
+            .run(s1, .orcaCreate(executable: "/usr/local/bin/orca", arguments: ["terminal", "create"])),
+            .skipAlreadyLive(s2),
+            .skipMissingCLI(s3, toolName: "orca"),
+            .run(s4, .orcaCreate(executable: "/usr/local/bin/fail", arguments: [])),
+        ]
+
+        let summary = await SessionRestorer.execute(plan: plan) { action in
+            action.executable.hasSuffix("fail") ? .failure(DummyError()) : .success(())
+        }
+        #expect(summary.restoredCount == 1)
+        #expect(summary.skippedLiveCount == 1)
+        #expect(summary.failures.count == 2)
+        #expect(SessionRestoreText.summaryMessage(for: summary)
+            == "Restored 1 · 1 already running · 2 failed (orca CLI not found)")
+    }
+
+    @Test func resolveCLIRespectsOverridesSearchOrderAndRejectsDirectories() throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("session-restore-cli-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        // Default predicate must reject a directory even though directories have +x on macOS.
+        let fakeToolDir = tempDir.appendingPathComponent("fake-cli-dir", isDirectory: true)
+        try FileManager.default.createDirectory(at: fakeToolDir, withIntermediateDirectories: true)
+        let dirOverride = SessionRestoreSettings(orcaPathOverride: tempDir.path)
+        let resolvedOrca = SessionRestorer.resolveCLI(
+            named: "orca",
+            settings: dirOverride,
+            homeDirectory: tempDir.path,
+            environmentPath: "")
+        #expect(resolvedOrca != tempDir.path)
+        #expect(SessionRestorer.resolveCLI(
+            named: "fake-cli-dir",
+            settings: SessionRestoreSettings(),
+            homeDirectory: tempDir.path,
+            environmentPath: tempDir.path) == nil)
+
+        // Override wins over search dirs when executable.
+        let overrideSettings = SessionRestoreSettings(orcaPathOverride: "/custom/bin/orca")
+        #expect(SessionRestorer.resolveCLI(
+            named: "orca",
+            settings: overrideSettings,
+            homeDirectory: "/Users/dev",
+            environmentPath: "/opt/extra",
+            isExecutable: { $0 == "/custom/bin/orca" || $0 == "/opt/homebrew/bin/orca" }) == "/custom/bin/orca")
+
+        // Falls back to environment PATH when not in standard dirs.
+        let defaultSettings = SessionRestoreSettings()
+        #expect(SessionRestorer.resolveCLI(
+            named: "hc",
+            settings: defaultSettings,
+            homeDirectory: "/Users/dev",
+            environmentPath: "/opt/custom/bin",
+            isExecutable: { $0 == "/opt/custom/bin/hc" }) == "/opt/custom/bin/hc")
+    }
+
+    @Test func settingsClampIntervalAndRoundTripUserDefaults() {
+        let suiteName = "SessionRestoreTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let low = SessionRestoreSettings(autoSnapshotEnabled: false, snapshotIntervalMinutes: 0)
+        #expect(low.snapshotIntervalMinutes == SessionRestoreSettings.minIntervalMinutes)
+
+        let high = SessionRestoreSettings(
+            autoSnapshotEnabled: false,
+            snapshotIntervalMinutes: 99,
+            orcaPathOverride: " /usr/local/bin/orca ")
+        #expect(high.snapshotIntervalMinutes == SessionRestoreSettings.maxIntervalMinutes)
+        #expect(high.orcaPathOverride == "/usr/local/bin/orca")
+
+        high.save(to: defaults)
+        let loaded = SessionRestoreSettings.load(from: defaults)
+        #expect(loaded == high)
     }
 
     // MARK: - Helpers

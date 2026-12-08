@@ -33,22 +33,22 @@ public final class SessionSnapshotStore: Sendable {
             return load()
         }
         let snapshot = SessionSnapshot(savedAt: now, sessions: sessions)
-        save(snapshot)
-        return snapshot
+        return save(snapshot) ? snapshot : load()
     }
 
-    public func save(_ snapshot: SessionSnapshot) {
+    @discardableResult
+    public func save(_ snapshot: SessionSnapshot) -> Bool {
         let dir = fileURL.deletingLastPathComponent()
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
 
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         encoder.dateEncodingStrategy = .iso8601
-        guard let data = try? encoder.encode(snapshot) else { return }
+        guard let data = try? encoder.encode(snapshot) else { return false }
 
         let tmpURL = dir.appendingPathComponent(".session-snapshot.\(UUID().uuidString).tmp")
         let fd = open(tmpURL.path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0o600)
-        guard fd >= 0 else { return }
+        guard fd >= 0 else { return false }
         let written: Bool = data.withUnsafeBytes { raw in
             guard let base = raw.baseAddress else { return true }
             var remaining = raw.count
@@ -67,9 +67,13 @@ public final class SessionSnapshotStore: Sendable {
         _ = close(fd)
         guard written else {
             try? FileManager.default.removeItem(at: tmpURL)
-            return
+            return false
         }
-        _ = rename(tmpURL.path, fileURL.path)
+        if rename(tmpURL.path, fileURL.path) != 0 {
+            try? FileManager.default.removeItem(at: tmpURL)
+            return false
+        }
+        return true
     }
 
     public func clear() {

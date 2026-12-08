@@ -13,7 +13,7 @@ struct SessionsView: View {
             SessionRestoreText.status(
                 for: $0,
                 liveSessionIDs: sessions.liveSessionIDs,
-                directoryExists: SessionRestoreMonitor.directoryExists) == .restorable
+                directoryExists: { sessions.existingDirectories.contains($0) }) == .restorable
         }.count
 
         VStack(alignment: .leading, spacing: 10) {
@@ -86,7 +86,7 @@ struct SessionsView: View {
         let status = SessionRestoreText.status(
             for: session,
             liveSessionIDs: sessions.liveSessionIDs,
-            directoryExists: SessionRestoreMonitor.directoryExists)
+            directoryExists: { sessions.existingDirectories.contains($0) })
 
         return HStack(alignment: .center, spacing: 10) {
             Image(systemName: session.agent.symbolName)

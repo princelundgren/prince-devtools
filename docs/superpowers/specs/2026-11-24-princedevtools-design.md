@@ -385,8 +385,10 @@ Owner's requirement: no idle CPU, few idle wakeups, low RAM, no leaks.
   `SessionRestore` invokes `orca`, `hc`, or `herdr-app` directly by executable and argument list
   only on explicit user-initiated restore (`2026-12-08-session-restore-design.md`). While
   the panel is closed, no polling of other apps and
-  no per-process scan except the busy-process one, which the tick runs only while the machine is
-  busy enough for a process to be at its clearing share (see "One busy process"). A scan of the
+  no per-process scan except the busy-process one (which the tick runs only while the machine is
+  busy enough for a process to be at its clearing share; see "One busy process") and
+  `SessionRestore`'s low-frequency background snapshot timer (1–30 min, default 5 min, 10 %
+  tolerance, paused on sleep, disabled when auto-snapshot is off). A scan of the
   user's 890 processes' CPU time measured 0.8 to 1.0 ms of CPU on a 12-core Mac, 2026-11-26, about
   0.017 ms/s at one a minute; reading every path as well took 2.3 to 3.8 ms, which would break the
   CPU budget below on a busy Mac.

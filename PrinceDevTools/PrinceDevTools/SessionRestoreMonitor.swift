@@ -4,12 +4,14 @@ import SessionRestore
 
 /// `@MainActor` coordinator for Session Restore: runs subprocess-free background snapshots on a
 /// low-frequency timer (plus sleep/quit/manual triggers), tracks which saved sessions are currently
-/// live, and executes user-initiated restores via `orca`, `hc`, or `herdr-app`.
+/// live and which directories exist without blocking SwiftUI renders, and executes user-initiated
+/// restores via `orca`, `hc`, or `herdr-app`.
 @MainActor
 @Observable
 final class SessionRestoreMonitor {
     private(set) var snapshot: SessionSnapshot?
     private(set) var liveSessionIDs: Set<String> = []
+    private(set) var existingDirectories: Set<String> = []
     private(set) var settings: SessionRestoreSettings
     private(set) var isViewShown = false
     private(set) var isRestoring = false
@@ -18,8 +20,10 @@ final class SessionRestoreMonitor {
     private let store: SessionSnapshotStore
     private let defaults: UserDefaults
     private var timer: Timer?
+    private var postRestoreRefreshTask: Task<Void, Never>?
     private var isScanning = false
     private var isAsleep = false
+    private var snapshotGeneration: UInt64 = 0
 
     init(
         store: SessionSnapshotStore = SessionSnapshotStore(fileURL: SessionSnapshotStore.defaultURL()),
@@ -28,23 +32,31 @@ final class SessionRestoreMonitor {
         self.store = store
         self.defaults = defaults
         self.settings = SessionRestoreSettings.load(from: defaults)
-        self.snapshot = store.load()
+        let loaded = store.load()
+        self.snapshot = loaded
+        if let loaded {
+            self.existingDirectories = Self.computeExistingDirectories(for: loaded.sessions)
+        }
     }
 
     func start() {
         scheduleTimer()
-        refreshAndAutoSnapshot(recordIfNonEmpty: true)
+        refreshAndAutoSnapshot(recordIfNonEmpty: settings.autoSnapshotEnabled)
     }
 
     func sleep() {
         isAsleep = true
         timer?.invalidate()
         timer = nil
+        postRestoreRefreshTask?.cancel()
+        postRestoreRefreshTask = nil
+        guard settings.autoSnapshotEnabled else { return }
         // Best-effort synchronous snapshot before the Mac goes to sleep.
         let found = SessionDiscoverer.scan(source: .live)
         liveSessionIDs = Set(found.map(\.id))
         if let updated = store.recordSnapshot(sessions: found) {
             snapshot = updated
+            existingDirectories = Self.computeExistingDirectories(for: updated.sessions)
         }
     }
 
@@ -57,6 +69,9 @@ final class SessionRestoreMonitor {
     func terminate() {
         timer?.invalidate()
         timer = nil
+        postRestoreRefreshTask?.cancel()
+        postRestoreRefreshTask = nil
+        guard settings.autoSnapshotEnabled else { return }
         let found = SessionDiscoverer.scan(source: .live)
         if !found.isEmpty {
             _ = store.recordSnapshot(sessions: found)
@@ -69,6 +84,7 @@ final class SessionRestoreMonitor {
 
     func panelClosed() {
         isViewShown = false
+        statusBanner = nil
     }
 
     func showView() {
@@ -78,19 +94,25 @@ final class SessionRestoreMonitor {
 
     func hideView() {
         isViewShown = false
+        statusBanner = nil
     }
 
     func saveSnapshotNow() {
         statusBanner = nil
-        let store = self.store
+        let generation = snapshotGeneration
+        let existingSaved = snapshot?.sessions ?? []
         Task.detached(priority: .userInitiated) {
             let found = SessionDiscoverer.scan(source: .live)
-            let updated = store.recordSnapshot(sessions: found)
+            let candidateDirs = Self.computeExistingDirectories(for: found.isEmpty ? existingSaved : found)
             await MainActor.run { [weak self] in
                 guard let self else { return }
                 self.liveSessionIDs = Set(found.map(\.id))
-                if let updated {
+                guard self.snapshotGeneration == generation else { return }
+                if !found.isEmpty, let updated = self.store.recordSnapshot(sessions: found) {
                     self.snapshot = updated
+                    self.existingDirectories = candidateDirs
+                } else {
+                    self.existingDirectories = candidateDirs
                 }
                 self.statusBanner = found.isEmpty
                     ? "No live agent sessions found in Orca or Herdr"
@@ -100,8 +122,10 @@ final class SessionRestoreMonitor {
     }
 
     func clearSnapshot() {
+        snapshotGeneration &+= 1
         store.clear()
         snapshot = nil
+        existingDirectories = []
         statusBanner = "Saved snapshot cleared"
     }
 
@@ -151,6 +175,14 @@ final class SessionRestoreMonitor {
         return FileManager.default.fileExists(atPath: path, isDirectory: &isDir) && isDir.boolValue
     }
 
+    nonisolated static func computeExistingDirectories(for sessions: [SavedSession]) -> Set<String> {
+        var result: Set<String> = []
+        for path in Set(sessions.map(\.launchDirectory)) where directoryExists(path) {
+            result.insert(path)
+        }
+        return result
+    }
+
     // MARK: - Private
 
     private func scheduleTimer() {
@@ -171,21 +203,24 @@ final class SessionRestoreMonitor {
     private func refreshAndAutoSnapshot(recordIfNonEmpty: Bool) {
         guard !isScanning else { return }
         isScanning = true
-        let store = self.store
+        let generation = snapshotGeneration
+        let currentSaved = snapshot?.sessions ?? []
         Task.detached(priority: .background) {
             let found = SessionDiscoverer.scan(source: .live)
-            let updated: SessionSnapshot?
-            if recordIfNonEmpty {
-                updated = store.recordSnapshot(sessions: found)
-            } else {
-                updated = nil
-            }
+            let dirsToCheck = (recordIfNonEmpty && !found.isEmpty) ? found : currentSaved
+            let computedDirs = Self.computeExistingDirectories(for: dirsToCheck)
             await MainActor.run { [weak self] in
                 guard let self else { return }
                 self.isScanning = false
                 self.liveSessionIDs = Set(found.map(\.id))
-                if let updated {
-                    self.snapshot = updated
+                guard self.snapshotGeneration == generation else { return }
+                if recordIfNonEmpty && !found.isEmpty {
+                    if let updated = self.store.recordSnapshot(sessions: found) {
+                        self.snapshot = updated
+                        self.existingDirectories = computedDirs
+                    }
+                } else if self.snapshot != nil {
+                    self.existingDirectories = computedDirs
                 }
             }
         }
@@ -195,6 +230,8 @@ final class SessionRestoreMonitor {
         guard !isRestoring else { return }
         isRestoring = true
         statusBanner = nil
+        postRestoreRefreshTask?.cancel()
+        postRestoreRefreshTask = nil
         let currentSettings = settings
         let homeURL = URL(fileURLWithPath: NSHomeDirectory())
 
@@ -220,7 +257,21 @@ final class SessionRestoreMonitor {
                 self.isRestoring = false
                 self.liveSessionIDs = Set(postLive.map(\.id))
                 self.statusBanner = SessionRestoreText.summaryMessage(for: summary)
+                if summary.restoredCount > 0 {
+                    self.schedulePostRestoreLiveRefresh()
+                }
             }
+        }
+    }
+
+    /// Re-scans live sessions briefly after a restore so newly launched agents transition to Live
+    /// once their shell finishes starting them.
+    private func schedulePostRestoreLiveRefresh() {
+        postRestoreRefreshTask?.cancel()
+        postRestoreRefreshTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(2.5))
+            guard !Task.isCancelled else { return }
+            self?.refreshAndAutoSnapshot(recordIfNonEmpty: false)
         }
     }
 }

@@ -32,8 +32,8 @@ public enum ProcArgsParser {
             let string = String(decoding: buffer[start..<cursor], as: UTF8.self)
             entries.append(string)
             cursor += 1
-            // Two consecutive NULs after envp mark the end of strings.
-            if entries.count >= argc && string.isEmpty {
+            // Two consecutive NULs after envp mark the end of strings; only stop once past argv.
+            if entries.count > argc && string.isEmpty {
                 break
             }
         }

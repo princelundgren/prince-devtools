@@ -112,10 +112,19 @@ public enum SessionDiscoverer {
         for pid in pids {
             guard let rawName = source.processName(pid) else { continue }
             let lowerName = rawName.lowercased()
-            let candidateAgent = classifyProcessName(lowerName)
-            guard let candidateAgent else { continue }
+            let directAgent = classifyProcessName(lowerName)
+            guard directAgent != nil || lowerName == "node" else { continue }
 
             guard let args = source.procArgs(pid) else { continue }
+            let candidateAgent: AgentKind
+            if let directAgent {
+                candidateAgent = directAgent
+            } else if args.argv.contains(where: { $0.lowercased().contains("claude") }) {
+                candidateAgent = .claude
+            } else {
+                continue
+            }
+
             guard let terminalContext = extractTerminalContext(env: args.env, herdrTerminals: herdrTerminals) else {
                 continue
             }
@@ -203,8 +212,8 @@ public enum SessionDiscoverer {
             let isIdle: Bool
             if !isLive {
                 isIdle = false
-            } else if let fg = entry.foreground, let fgPID = fg.pid, let shellPID = entry.pid {
-                isIdle = fgPID == shellPID
+            } else if let fg = entry.foreground {
+                isIdle = fg.pid != nil && entry.pid != nil && fg.pid == entry.pid
             } else {
                 isIdle = true
             }
@@ -449,13 +458,15 @@ public enum SessionDiscoverer {
     ) -> SavedSession? {
         let pidInt = Int32(pid)
         let parentInt = parentPID.map { Int32($0) }
-        let leaseMatch = kiroLeases.first { lease in
-            lease.pid == pidInt
-                || lease.parentPID == pidInt
-                || (parentInt != nil && (lease.pid == parentInt || lease.parentPID == parentInt))
-        }
+        let leaseMatch = kiroLeases.first { $0.pid == pidInt }
+            ?? kiroLeases.first { $0.parentPID == pidInt }
+            ?? parentInt.flatMap { parent in
+                parent > 1 ? kiroLeases.first { $0.pid == parent } : nil
+            }
 
-        guard let sessionID = leaseMatch?.sessionID ?? extractKiroResumeID(argv: args.argv) else {
+        guard let sessionID = leaseMatch?.sessionID ?? extractKiroResumeID(argv: args.argv),
+              SessionRestorer.isValidSessionID(sessionID, agent: .kiro)
+        else {
             return nil
         }
         guard let cwd = trimmedNonEmpty(cwd) else { return nil }

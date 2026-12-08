@@ -288,7 +288,7 @@ private struct SessionsControlCard: View {
         let card = SessionRestoreText.card(
             snapshot: sessions.snapshot,
             liveSessionIDs: sessions.liveSessionIDs,
-            directoryExists: SessionRestoreMonitor.directoryExists,
+            directoryExists: { sessions.existingDirectories.contains($0) },
             isRestoring: sessions.isRestoring)
 
         VStack(alignment: .leading, spacing: 6) {

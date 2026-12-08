@@ -120,8 +120,12 @@ final class AIUsageMonitor {
             guard let self else { return }
             self.isUnlockingKeychain = false
             self.isRefreshing = false
+            let wasPending = self.pendingRefreshAfterUnlock
+            self.pendingRefreshAfterUnlock = false
             guard !Task.isCancelled else {
-                self.pendingRefreshAfterUnlock = false
+                if wasPending && !self.isSleeping {
+                    self.refresh(force: false)
+                }
                 return
             }
             if let index = self.statuses.firstIndex(where: { $0.id == accountID }) {
@@ -130,9 +134,8 @@ final class AIUsageMonitor {
             if snapshot != nil {
                 self.lastRefreshAt = Date()
             }
-            let shouldRefresh = self.pendingRefreshAfterUnlock
+            let shouldRefresh = wasPending
                 || self.statuses.contains(where: { $0.config.isEnabled && $0.state == .idle })
-            self.pendingRefreshAfterUnlock = false
             if shouldRefresh && !self.isSleeping {
                 self.refresh(force: false)
             }

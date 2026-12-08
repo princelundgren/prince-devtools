@@ -678,6 +678,31 @@ struct SessionRestoreTests {
         #expect(loaded == high)
     }
 
+    @Test func runActionCapturesStderrAndStripsEnvironmentKeys() async {
+        let ok = await SessionRestorer.runAction(
+            .orcaCreate(executable: "/usr/bin/true", arguments: []))
+        if case .failure(let error) = ok {
+            Issue.record("Expected success from /usr/bin/true, got \(error)")
+        }
+
+        let failed = await SessionRestorer.runAction(
+            .orcaCreate(executable: "/bin/sh", arguments: ["-c", "printf 'bad cli\\n' >&2; exit 2"]))
+        if case .failure(let error) = failed {
+            #expect(error.localizedDescription == "bad cli")
+        } else {
+            Issue.record("Expected failure with captured stderr")
+        }
+
+        let stripped = await SessionRestorer.runAction(
+            .herdrSend(
+                executable: "/bin/sh",
+                arguments: ["-c", "test -z \"${HOME:-}\""],
+                stripEnvKeys: ["HOME"]))
+        if case .failure(let error) = stripped {
+            Issue.record("Expected HOME to be stripped, got \(error)")
+        }
+    }
+
     // MARK: - Helpers
 
     private func makeProcArgs2Buffer(execPath: String, argv: [String], env: [String]) -> [UInt8] {

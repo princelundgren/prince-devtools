@@ -115,6 +115,7 @@ final class SessionRestoreMonitor {
                 } else {
                     let newSnapshot = SessionSnapshot(savedAt: Date(), sessions: found)
                     if self.store.save(newSnapshot) {
+                        self.snapshotGeneration &+= 1
                         self.snapshot = newSnapshot
                         self.existingDirectories = candidateDirs
                         self.statusBanner = "Saved \(found.count) \(found.count == 1 ? "session" : "sessions")"
@@ -221,6 +222,7 @@ final class SessionRestoreMonitor {
                 guard self.snapshotGeneration == generation else { return }
                 if recordIfNonEmpty && !found.isEmpty {
                     if let updated = self.store.recordSnapshot(sessions: found) {
+                        self.snapshotGeneration &+= 1
                         self.snapshot = updated
                         self.existingDirectories = computedDirs
                     }

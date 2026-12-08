@@ -146,23 +146,31 @@ public enum AIUsageText {
     }
 
     public static func resetCountdown(until resetDate: Date, now: Date = Date()) -> String? {
-        let interval = resetDate.timeIntervalSince(now)
+        formatCountdown(until: resetDate, now: now, prefix: "Resets in", soon: "Resets soon")
+    }
+
+    public static func retryCountdown(until retryDate: Date, now: Date = Date()) -> String? {
+        formatCountdown(until: retryDate, now: now, prefix: "Retry in", soon: "Retrying soon")
+    }
+
+    private static func formatCountdown(until targetDate: Date, now: Date, prefix: String, soon: String) -> String? {
+        let interval = targetDate.timeIntervalSince(now)
         guard interval.isFinite else { return nil }
-        guard interval > 0 else { return "Resets soon" }
+        guard interval > 0 else { return soon }
         let minutesDouble = ceil(interval / 60)
         guard minutesDouble < Double(Int.max) else { return nil }
         let totalMinutes = Int(minutesDouble)
         if totalMinutes < 60 {
-            return "Resets in \(totalMinutes)m"
+            return "\(prefix) \(totalMinutes)m"
         }
         let hours = totalMinutes / 60
         let minutes = totalMinutes % 60
         if hours < 24 {
-            return minutes == 0 ? "Resets in \(hours)h" : "Resets in \(hours)h \(minutes)m"
+            return minutes == 0 ? "\(prefix) \(hours)h" : "\(prefix) \(hours)h \(minutes)m"
         }
         let days = hours / 24
         let remHours = hours % 24
-        return remHours == 0 ? "Resets in \(days)d" : "Resets in \(days)d \(remHours)h"
+        return remHours == 0 ? "\(prefix) \(days)d" : "\(prefix) \(days)d \(remHours)h"
     }
 
     private static func highestSnapshotWindow(

@@ -155,7 +155,7 @@ struct AIUsageView: View {
         case .needsSignIn(let message):
             return (message, PanelTone.yellow.color)
         case .rateLimited(let retryAfter):
-            if let retryAfter, let countdown = AIUsageText.resetCountdown(until: retryAfter) {
+            if let retryAfter, let countdown = AIUsageText.retryCountdown(until: retryAfter) {
                 return ("Rate limited · \(countdown)", PanelTone.yellow.color)
             }
             return ("Rate limited by provider.", PanelTone.yellow.color)

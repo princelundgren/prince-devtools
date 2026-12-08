@@ -382,9 +382,12 @@ public struct AntigravityUsageFetcher: Sendable {
         let configs = userStatus.cascadeModelConfigData?.clientModelConfigs ?? []
         let models = configs.compactMap { config -> ModelQuota? in
             guard let fraction = config.quotaInfo?.remainingFraction, fraction.isFinite else { return nil }
+            let modelID = config.modelOrAlias?.model ?? config.modelOrAlias?.alias ?? ""
+            let label = config.label ?? modelID
+            guard !modelID.isEmpty || !label.isEmpty else { return nil }
             return ModelQuota(
-                label: config.label,
-                modelID: config.modelOrAlias.model,
+                label: label,
+                modelID: modelID,
                 remainingFraction: min(max(fraction, 0), 1),
                 resetTime: parseISO8601(config.quotaInfo?.resetTime))
         }
@@ -574,9 +577,9 @@ public struct AntigravityUsageFetcher: Sendable {
         let fdBytes = proc_pidinfo(pid, PROC_PIDLISTFDS, 0, nil, 0)
         guard fdBytes > 0 else { return [] }
         let fdSize = MemoryLayout<proc_fdinfo>.stride
-        let fdCount = Int(fdBytes) / fdSize
+        let fdCount = Int(fdBytes) / fdSize + 16
         var fds = [proc_fdinfo](repeating: proc_fdinfo(), count: fdCount)
-        let actualBytes = proc_pidinfo(pid, PROC_PIDLISTFDS, 0, &fds, fdBytes)
+        let actualBytes = proc_pidinfo(pid, PROC_PIDLISTFDS, 0, &fds, Int32(fdCount * fdSize))
         guard actualBytes > 0 else { return [] }
         let actualCount = Int(actualBytes) / fdSize
 
@@ -712,13 +715,14 @@ public struct AntigravityUsageFetcher: Sendable {
     }
 
     private struct LocalModelConfig: Decodable {
-        let label: String
-        let modelOrAlias: LocalModelAlias
+        let label: String?
+        let modelOrAlias: LocalModelAlias?
         let quotaInfo: LocalQuotaInfo?
     }
 
     private struct LocalModelAlias: Decodable {
-        let model: String
+        let model: String?
+        let alias: String?
     }
 
     private struct LocalQuotaInfo: Decodable {

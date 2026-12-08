@@ -69,11 +69,14 @@ struct AIUsageTests {
     @Test("Claude handles 401 and 429 Retry-After")
     func claudeHandles401And429() async throws {
         let fixedNow = Date(timeIntervalSince1970: 1_796_700_000)
+        let emptyHome = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
         let account = AIAccountConfig(provider: .claude, label: "Default")
 
         let unauthorizedFetcher = ClaudeUsageFetcher(
             transport: FakeTransport { req in (Data(), makeHTTPResponse(url: req.url!, statusCode: 401)) },
             keychainReader: { _, _ in .token("token") },
+            homeDirectory: emptyHome,
             now: { fixedNow })
         let unauthOutcome = await unauthorizedFetcher.fetch(account: account)
         if case .needsSignIn = unauthOutcome {} else {
@@ -85,6 +88,7 @@ struct AIUsageTests {
                 (Data(), makeHTTPResponse(url: req.url!, statusCode: 429, headers: ["Retry-After": "120"]))
             },
             keychainReader: { _, _ in .token("token") },
+            homeDirectory: emptyHome,
             now: { fixedNow })
         let limitedOutcome = await rateLimitedFetcher.fetch(account: account)
         #expect(limitedOutcome == .rateLimited(retryAfter: fixedNow.addingTimeInterval(120)))
@@ -92,6 +96,7 @@ struct AIUsageTests {
         let lockedFetcher = ClaudeUsageFetcher(
             transport: FakeTransport { req in (Data(), makeHTTPResponse(url: req.url!, statusCode: 200)) },
             keychainReader: { _, _ in .interactionRequired },
+            homeDirectory: emptyHome,
             now: { fixedNow })
         #expect(await lockedFetcher.fetch(account: account) == .needsKeychainAccess)
     }

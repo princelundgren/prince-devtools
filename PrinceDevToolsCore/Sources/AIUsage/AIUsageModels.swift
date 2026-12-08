@@ -245,10 +245,12 @@ public struct AIUsageSettings: Codable, Equatable, Sendable {
     }
 
     public func tone(for usedPercent: Double) -> AIUsageTone {
-        if usedPercent >= Double(criticalThresholdPercent) {
+        guard usedPercent.isFinite else { return .notKnown }
+        let rounded = Int(min(max(usedPercent, 0), 100).rounded())
+        if rounded >= criticalThresholdPercent {
             return .red
         }
-        if usedPercent >= Double(warningThresholdPercent) {
+        if rounded >= warningThresholdPercent {
             return .yellow
         }
         return .green

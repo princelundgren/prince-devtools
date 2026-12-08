@@ -1,3 +1,4 @@
+import AIUsage
 import CloudLogins
 import Foundation
 import KeepAwake
@@ -5,12 +6,13 @@ import PanelKit
 import SystemHealth
 
 /// All messages for the main panel's `MessageArea` and status item, in panel order: System Health
-/// messages first, then Cloud Logins, then Keep Awake (only when action is needed).
+/// messages first, then Cloud Logins, then Keep Awake (only when action is needed), then AI Usage.
 @MainActor
 func panelMessages(
     _ monitor: HealthMonitor,
     cloudLogins: CloudLoginsMonitor,
     keepAwake: KeepAwakeMonitor,
+    aiUsage: AIUsageMonitor,
     locale: Locale
 ) -> [PanelMessage] {
     let health = monitor.status.messages.map { message in
@@ -55,7 +57,15 @@ func panelMessages(
                 opensActivityMonitor: false))
         }
     }
-    return health + logins + awake
+    let usage = AIUsageText.messages(statuses: aiUsage.statuses, settings: aiUsage.settings).map { message in
+        PanelMessage(
+            id: message.id,
+            tone: panelTone(message.tone),
+            text: message.text,
+            detail: message.detail,
+            opensActivityMonitor: false)
+    }
+    return health + logins + awake + usage
 }
 
 /// Trailing actions contributed by Cloud Logins and Keep Awake to the main panel's `MessageArea`.
@@ -119,6 +129,16 @@ func panelTone(_ tone: CloudLoginsMessageTone) -> PanelTone {
 
 func panelTone(_ tone: KeepAwakeTone) -> PanelTone {
     switch tone {
+    case .info: .info
+    case .green: .green
+    case .yellow: .yellow
+    case .red: .red
+    }
+}
+
+func panelTone(_ tone: AIUsageTone) -> PanelTone {
+    switch tone {
+    case .notKnown: .notKnown
     case .info: .info
     case .green: .green
     case .yellow: .yellow

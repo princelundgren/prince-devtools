@@ -4,7 +4,7 @@ import SystemHealth
 
 /// One pane of the Settings window's sidebar: app-wide panes and one row per tool that has settings.
 enum SettingsPane: String, CaseIterable, Identifiable {
-    case general, about, systemHealth, cloudLogins, keepAwake
+    case general, about, systemHealth, cloudLogins, keepAwake, aiUsage
 
     var id: Self { self }
 
@@ -15,6 +15,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .systemHealth: "System Health"
         case .cloudLogins: "Cloud Logins"
         case .keepAwake: "Keep Awake"
+        case .aiUsage: "AI Usage"
         }
     }
 
@@ -25,11 +26,12 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .systemHealth: "gauge.with.dots.needle.67percent"
         case .cloudLogins: "person.badge.key"
         case .keepAwake: "cup.and.saucer"
+        case .aiUsage: "sparkles"
         }
     }
 
     static let appPanes: [Self] = [.general, .about]
-    static let toolPanes: [Self] = [.systemHealth, .cloudLogins, .keepAwake]
+    static let toolPanes: [Self] = [.systemHealth, .cloudLogins, .keepAwake, .aiUsage]
 }
 
 /// Sub-tabs inside the Cloud Logins settings pane.
@@ -58,6 +60,7 @@ struct SettingsView: View {
     let monitor: HealthMonitor
     let cloudLogins: CloudLoginsMonitor
     let keepAwake: KeepAwakeMonitor
+    let aiUsage: AIUsageMonitor
     let updater: Updater
     let loginsPaneRequest: LoginsPaneRequest
     @AppStorage(SettingsView.paneKey) private var pane: SettingsPane = .general
@@ -86,6 +89,7 @@ struct SettingsView: View {
             case .systemHealth: SystemHealthSettingsPane(monitor: monitor)
             case .cloudLogins: CloudLoginsSettingsPane(cloudLogins: cloudLogins, request: loginsPaneRequest)
             case .keepAwake: KeepAwakeSettingsPane(keepAwake: keepAwake)
+            case .aiUsage: AIUsageSettingsPane(aiUsage: aiUsage)
             }
         }
         .frame(minWidth: Self.minimumSize.width, minHeight: Self.minimumSize.height)

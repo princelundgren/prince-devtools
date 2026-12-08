@@ -98,22 +98,11 @@ final class AIUsageMonitor {
             let (newState, snapshot): (AIAccountState, AIUsageSnapshot?)
             switch account.provider {
             case .claude:
-                switch await claude.fetch(account: account, allowKeychainInteraction: true) {
-                case .loaded(let snap): (newState, snapshot) = (.loaded, snap)
-                case .notConfigured: (newState, snapshot) = (.notConfigured, nil)
-                case .needsKeychainAccess: (newState, snapshot) = (.needsKeychainAccess, nil)
-                case .needsSignIn(let msg): (newState, snapshot) = (.needsSignIn(msg), nil)
-                case .rateLimited(let retryAfter): (newState, snapshot) = (.rateLimited(retryAfter: retryAfter), nil)
-                case .error(let msg): (newState, snapshot) = (.error(msg), nil)
-                }
+                (newState, snapshot) = Self.mapOutcome(
+                    await claude.fetch(account: account, allowKeychainInteraction: true))
             case .antigravity:
-                switch await antigravity.fetch(account: account, allowKeychainInteraction: true) {
-                case .loaded(let snap): (newState, snapshot) = (.loaded, snap)
-                case .notConfigured: (newState, snapshot) = (.notConfigured, nil)
-                case .needsKeychainAccess: (newState, snapshot) = (.needsKeychainAccess, nil)
-                case .needsSignIn(let msg): (newState, snapshot) = (.needsSignIn(msg), nil)
-                case .error(let msg): (newState, snapshot) = (.error(msg), nil)
-                }
+                (newState, snapshot) = Self.mapOutcome(
+                    await antigravity.fetch(account: account, allowKeychainInteraction: true))
             case .kiro:
                 return
             }
@@ -145,9 +134,30 @@ final class AIUsageMonitor {
     private func cancelInFlightRefresh() {
         refreshTask?.cancel()
         refreshTask = nil
-        isRefreshing = false
+        isRefreshing = isUnlockingKeychain
         for index in statuses.indices where statuses[index].state == .loading {
             statuses[index].state = statuses[index].lastSnapshot == nil ? .idle : .loaded
+        }
+    }
+
+    nonisolated private static func mapOutcome(_ outcome: ClaudeUsageFetchOutcome) -> (AIAccountState, AIUsageSnapshot?) {
+        switch outcome {
+        case .loaded(let snapshot): (.loaded, snapshot)
+        case .notConfigured: (.notConfigured, nil)
+        case .needsKeychainAccess: (.needsKeychainAccess, nil)
+        case .needsSignIn(let msg): (.needsSignIn(msg), nil)
+        case .rateLimited(let retryAfter): (.rateLimited(retryAfter: retryAfter), nil)
+        case .error(let msg): (.error(msg), nil)
+        }
+    }
+
+    nonisolated private static func mapOutcome(_ outcome: AntigravityUsageFetchOutcome) -> (AIAccountState, AIUsageSnapshot?) {
+        switch outcome {
+        case .loaded(let snapshot): (.loaded, snapshot)
+        case .notConfigured: (.notConfigured, nil)
+        case .needsKeychainAccess: (.needsKeychainAccess, nil)
+        case .needsSignIn(let msg): (.needsSignIn(msg), nil)
+        case .error(let msg): (.error(msg), nil)
         }
     }
 
@@ -290,14 +300,9 @@ final class AIUsageMonitor {
                     group.addTask {
                         switch account.provider {
                         case .claude:
-                            switch await claude.fetch(account: account, allowKeychainInteraction: false) {
-                            case .loaded(let snapshot): return (account.id, .loaded, snapshot)
-                            case .notConfigured: return (account.id, .notConfigured, nil)
-                            case .needsKeychainAccess: return (account.id, .needsKeychainAccess, nil)
-                            case .needsSignIn(let msg): return (account.id, .needsSignIn(msg), nil)
-                            case .rateLimited(let retryAfter): return (account.id, .rateLimited(retryAfter: retryAfter), nil)
-                            case .error(let msg): return (account.id, .error(msg), nil)
-                            }
+                            let (state, snapshot) = Self.mapOutcome(
+                                await claude.fetch(account: account, allowKeychainInteraction: false))
+                            return (account.id, state, snapshot)
                         case .kiro:
                             switch await kiro.fetch(account: account) {
                             case .loaded(let snapshot): return (account.id, .loaded, snapshot)
@@ -306,13 +311,9 @@ final class AIUsageMonitor {
                             case .error(let msg): return (account.id, .error(msg), nil)
                             }
                         case .antigravity:
-                            switch await antigravity.fetch(account: account, allowKeychainInteraction: false) {
-                            case .loaded(let snapshot): return (account.id, .loaded, snapshot)
-                            case .notConfigured: return (account.id, .notConfigured, nil)
-                            case .needsKeychainAccess: return (account.id, .needsKeychainAccess, nil)
-                            case .needsSignIn(let msg): return (account.id, .needsSignIn(msg), nil)
-                            case .error(let msg): return (account.id, .error(msg), nil)
-                            }
+                            let (state, snapshot) = Self.mapOutcome(
+                                await antigravity.fetch(account: account, allowKeychainInteraction: false))
+                            return (account.id, state, snapshot)
                         }
                     }
                 }

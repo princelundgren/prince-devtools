@@ -117,9 +117,16 @@ enum AIUsageSafeIO {
         }
 
         var previous: DarwinBoolean = true
-        _ = SecKeychainGetUserInteractionAllowed(&previous)
-        _ = SecKeychainSetUserInteractionAllowed(allowInteraction)
-        defer { _ = SecKeychainSetUserInteractionAllowed(previous.boolValue) }
+        let gotPrevious = SecKeychainGetUserInteractionAllowed(&previous) == errSecSuccess
+        let setStatus = SecKeychainSetUserInteractionAllowed(allowInteraction)
+        guard allowInteraction || setStatus == errSecSuccess else {
+            return .interactionRequired
+        }
+        defer {
+            if gotPrevious && setStatus == errSecSuccess {
+                _ = SecKeychainSetUserInteractionAllowed(previous.boolValue)
+            }
+        }
 
         if !allowInteraction {
             var existsQuery = base

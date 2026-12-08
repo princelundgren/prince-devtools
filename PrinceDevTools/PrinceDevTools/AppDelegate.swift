@@ -16,9 +16,9 @@ final class PanelHostingController: NSHostingController<PanelView> {
     }
 }
 
-/// Owns the app's AppKit side: the health, server, container and cloud-logins monitors, the system
-/// events they follow, the status item, the panel's popover, the Settings window and the hidden
-/// main menu.
+/// Owns the app's AppKit side: the health, server, container, cloud-logins and keep-awake monitors,
+/// the system events they follow, the status item, the panel's popover, the Settings window and the
+/// hidden main menu.
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private static let settingsFrameName = "Settings"
@@ -31,6 +31,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private let servers: ServerMonitor
     private let containers: ContainerMonitor
     private let cloudLogins: CloudLoginsMonitor
+    private let keepAwake: KeepAwakeMonitor
     private let updater: Updater
     private let loginsSession = PanelSession()
     private let loginsPaneRequest = LoginsPaneRequest()
@@ -49,9 +50,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         servers = ServerMonitor(source: .live)
         containers = ContainerMonitor(source: .live)
         cloudLogins = CloudLoginsMonitor()
-        updater = Updater(coordinator: cloudLogins.coordinator)
+        keepAwake = KeepAwakeMonitor()
+        updater = Updater(coordinator: cloudLogins.coordinator, keepAwake: keepAwake)
         super.init()
         cloudLogins.openLoginsView = { [weak self] in self?.showPanelOnLoginsView() }
+        keepAwake.openKeepAwakeView = { [weak self] in self?.showPanelOnKeepAwakeView() }
+        cloudLogins.handleKeepAwakeNotification = { [weak self] category, action, isLaunch in
+            self?.keepAwake.handleNotification(
+                categoryIdentifier: category, actionIdentifier: action, isLaunchNotification: isLaunch) ?? false
+        }
         cloudLogins.coordinator.onFocusLoginsViewRequested = { [weak self] in
             guard let self, self.popover.isShown else { return }
             self.switchToLoginsView()
@@ -63,12 +70,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         statusItem = StatusItemController(
             monitor: monitor,
             cloudLogins: cloudLogins,
+            keepAwake: keepAwake,
             updater: updater,
             togglePanel: { [weak self] in self?.togglePanel() },
             openSettings: { [weak self] in self?.showSettings() })
         setUpPopover()
         observeSleepAndWake()
         monitor.start()
+        keepAwake.start()
         cloudLogins.applicationDidFinishLaunching(
             launchNotification: notification.userInfo?[NSApplication.launchUserNotificationUserInfoKey])
     }
@@ -103,9 +112,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         return .terminateLater
     }
 
-    /// Kills any surviving CLI process groups so nothing lingers after the app quits.
+    /// Kills any surviving CLI process groups and records clean quit for Keep Awake.
     func applicationWillTerminate(_ notification: Notification) {
         cloudLogins.killAllProcesses()
+        keepAwake.terminate()
     }
 
     private func replyToQuit() {
@@ -121,6 +131,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             didWake: { [weak self] in
                 self?.monitor.wake()
                 self?.cloudLogins.systemDidWake()
+                self?.keepAwake.systemDidWake()
             })
         observer.start()
         systemPowerObserver = observer
@@ -167,6 +178,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             servers: servers,
             containers: containers,
             cloudLogins: cloudLogins,
+            keepAwake: keepAwake,
             loginsSession: loginsSession,
             updater: updater,
             openSettings: { [weak self] in self?.showSettings() },
@@ -196,6 +208,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         servers.panelOpened()
         containers.panelOpened()
         cloudLogins.panelOpened()
+        keepAwake.panelOpened()
         let maximumHeight = statusItem?.button?.window.flatMap { window in
             window.screen.map { window.frame.minY - $0.visibleFrame.minY - Self.popoverMargin }
         }
@@ -224,6 +237,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         servers.panelClosed()
         containers.panelClosed()
         cloudLogins.panelClosed()
+        keepAwake.panelClosed()
         if loginsSession.close() { cloudLogins.dismissNotificationsBanner() }
     }
 
@@ -244,9 +258,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         }
     }
 
+    private func showPanelOnKeepAwakeView() {
+        statusItem?.makeVisible()
+        guard statusItem?.button != nil else { return }
+        servers.hideList()
+        containers.hideList()
+        cloudLogins.hideView()
+        keepAwake.showView()
+        if !popover.isShown {
+            showPanel()
+        }
+    }
+
     private func switchToLoginsView() {
         servers.hideList()
         containers.hideList()
+        keepAwake.hideView()
         cloudLogins.showView()
     }
 
@@ -286,6 +313,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
                 rootView: SettingsView(
                     monitor: monitor,
                     cloudLogins: cloudLogins,
+                    keepAwake: keepAwake,
                     updater: updater,
                     loginsPaneRequest: loginsPaneRequest))
             // Only the minimum, so the window stays resizable and zoomable above it.

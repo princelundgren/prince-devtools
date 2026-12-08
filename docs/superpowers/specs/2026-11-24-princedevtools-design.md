@@ -40,8 +40,8 @@ single app must not become overwhelming (owner).
 
 - History, graphs or trends.
 - Notifications for System Health, LocalServers and Containers: the icon and the panel are the
-  signal. Cloud Logins is the exception (owner, 2026-12-06): see
-  `2026-12-06-cloud-logins-design.md`.
+  signal. Cloud Logins (owner, 2026-12-06; `2026-12-06-cloud-logins-design.md`) and Keep Awake
+  (owner, 2026-12-07; `2026-12-07-keep-awake-design.md`) are the exceptions.
 - Stopping or killing processes from the panel (owner): Activity Monitor does that. The server
   list is the one exception (owner, 2026-11-27), since Activity Monitor can't be opened with a
   process selected: see `2026-11-26-localhost-servers-design.md`.
@@ -100,7 +100,10 @@ single app must not become overwhelming (owner).
   of the Docker Engine API over each runtime's Unix socket, its wording and its scans, no AppKit;
   its own design is `2026-11-27-containers-design.md`), `CloudLogins` (cloud CLI login expiry,
   discovery, watchers, live checks and sequential login queue, no AppKit; its own design is
-  `2026-12-06-cloud-logins-design.md`). Tests per target.
+  `2026-12-06-cloud-logins-design.md`), `KeepAwake` (closed-lid keep-awake state machine,
+  schedule, timers, auto-off rules, battery spacing, boot check and XPC protocol, no AppKit; its
+  own design is `2026-12-07-keep-awake-design.md`, plus `print-keepawake-requirement` for release
+  verification). Tests per target.
 - CI, CodeQL, the Claude review workflow, Dependabot and `release.yml` adapted from
   prince-clockin. CI and the release's test job run on the maintainer's self-hosted pool
   `prince-devtools-macos`, a fresh macOS VM per job, as prince-clockin's do (owner,
@@ -112,11 +115,12 @@ single app must not become overwhelming (owner).
   `gemini-review` label, never gates a merge, and calls the shared workflow at its moving `v1` tag
   like the Claude review's `v2`.
 - **Entitlements:** `com.apple.security.automation.apple-events` only, for Cloud Logins' custom
-  Terminal commands (owner, 2026-12-06; `2026-12-06-cloud-logins-design.md`). The release strips
-  Sparkle's `XPCServices` before re-signing and verifies the signature, hardened runtime, exact
-  canonical entitlement equality (`{"com.apple.security.automation.apple-events":true}`) on the
-  app bundle, and zero entitlements on all remaining nested executables and bundles under
-  `Contents/Frameworks`.
+  Terminal commands (owner, 2026-12-06; `2026-12-06-cloud-logins-design.md`). The release signs
+  `KeepAwakeHelper` first, strips Sparkle's `XPCServices` before re-signing, and verifies the
+  signature, hardened runtime, exact canonical entitlement equality
+  (`{"com.apple.security.automation.apple-events":true}`) on the app bundle, the helper's
+  `NSXPCListener` code-signing requirement against the app, and zero entitlements on
+  `KeepAwakeHelper` and all remaining nested executables and bundles under `Contents/Frameworks`.
 - **Releases:** Developer ID signing, `notarytool`, Sparkle feed at
   `https://updates.princelundgren.com/princedevtools/appcast.xml` (the host's prefixes carry no
   hyphen). Sparkle settings as prince-clockin's `Info.plist`: signed feed required, verification
@@ -352,7 +356,9 @@ Owner's requirement: no idle CPU, few idle wakeups, low RAM, no leaks.
 - **No App Nap assertion for System Health:** a late sample is harmless once samples carry their
   timestamp. Cloud Logins holds `.userInitiatedAllowingIdleSystemSleep` while any tracked login
   has a deadline — which with timed logins tracked is nearly always (matching `PrinceClockIn`,
-  still allowing idle sleep; owner, 2026-12-06) — and never when zero logins are tracked.
+  still allowing idle sleep; owner, 2026-12-06) — and never when zero logins are tracked. Keep
+  Awake holds `.userInitiatedAllowingIdleSystemSleep` only while Keep Awake is active so its
+  auto-off timers fire on time (`2026-12-07-keep-awake-design.md`).
 - **While the panel is open:** a 2 s timer (tolerance at least 0.2 s) re-reads process count, disk,
   swap and memory pressure for the cards, and the panel takes the same reading as it opens. It
   never writes the CPU ring, and scans processes only when a message appears or the panel opens
@@ -365,7 +371,10 @@ Owner's requirement: no idle CPU, few idle wakeups, low RAM, no leaks.
   CLIs directly by executable and argument list (never through a shell string) for user-initiated
   logins and event-triggered validity checks, plus a fixed login-shell invocation (`zsh`/`bash`,
   with a 5 s timeout, cached once it succeeds) on the first CLI invocation to resolve `PATH`
-  (`2026-12-06-cloud-logins-design.md`). While the panel is closed, no polling of other apps and
+  (`2026-12-06-cloud-logins-design.md`), and `KeepAwakeHelper` (an `SMAppService.daemon`
+  registered only on user action) runs `/usr/bin/pmset` directly by executable and argument list
+  (`-a disablesleep 0|1`), never through a shell string (`2026-12-07-keep-awake-design.md`). While
+  the panel is closed, no polling of other apps and
   no per-process scan except the busy-process one, which the tick runs only while the machine is
   busy enough for a process to be at its clearing share (see "One busy process"). A scan of the
   user's 890 processes' CPU time measured 0.8 to 1.0 ms of CPU on a 12-core Mac, 2026-11-26, about

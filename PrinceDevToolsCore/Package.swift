@@ -9,7 +9,9 @@ let package = Package(
         .library(name: "PanelKit", targets: ["PanelKit"]),
         .library(name: "LocalServers", targets: ["LocalServers"]),
         .library(name: "Containers", targets: ["Containers"]),
-        .library(name: "CloudLogins", targets: ["CloudLogins"])
+        .library(name: "CloudLogins", targets: ["CloudLogins"]),
+        .library(name: "KeepAwake", targets: ["KeepAwake"]),
+        .executable(name: "print-keepawake-requirement", targets: ["print-keepawake-requirement"])
     ],
     targets: [
         .target(name: "SystemHealth", swiftSettings: [.swiftLanguageMode(.v6)]),
@@ -24,10 +26,16 @@ let package = Package(
             name: "CloudLogins",
             dependencies: ["CCloudLoginsSQLite"],
             swiftSettings: [.swiftLanguageMode(.v6)]),
+        .target(name: "KeepAwake", swiftSettings: [.swiftLanguageMode(.v6)]),
+        .executableTarget(
+            name: "print-keepawake-requirement",
+            dependencies: ["KeepAwake"],
+            swiftSettings: [.swiftLanguageMode(.v6)]),
         .testTarget(name: "SystemHealthTests", dependencies: ["SystemHealth"]),
         .testTarget(name: "PanelKitTests", dependencies: ["PanelKit"]),
         .testTarget(name: "LocalServersTests", dependencies: ["LocalServers"]),
         .testTarget(name: "ContainersTests", dependencies: ["Containers"], resources: [.process("Resources")]),
-        .testTarget(name: "CloudLoginsTests", dependencies: ["CloudLogins"])
+        .testTarget(name: "CloudLoginsTests", dependencies: ["CloudLogins"]),
+        .testTarget(name: "KeepAwakeTests", dependencies: ["KeepAwake"])
     ]
 )

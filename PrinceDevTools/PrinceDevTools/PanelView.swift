@@ -6,8 +6,8 @@ import PanelKit
 import SwiftUI
 import SystemHealth
 
-/// The menu bar panel: the messages, the system health cards and the Servers, Containers and Logins
-/// cards, or one of those tools' second views in their place; and the footer.
+/// The menu bar panel: the messages, the system health cards and the Servers, Containers, Logins
+/// and Keep Awake cards, or one of those tools' second views in their place; and the footer.
 struct PanelView: View {
     private static let width: CGFloat = 320
     /// Second views that render multi-column tables (server list, container list) need more room than the cards.
@@ -18,6 +18,7 @@ struct PanelView: View {
     let servers: ServerMonitor
     let containers: ContainerMonitor
     let cloudLogins: CloudLoginsMonitor
+    let keepAwake: KeepAwakeMonitor
     let loginsSession: PanelSession
     let updater: Updater
     let openSettings: () -> Void
@@ -39,11 +40,13 @@ struct PanelView: View {
                     session: loginsSession,
                     chromeHeight: Double(footerHeight) + 42,
                     addLogins: addLogins)
+            } else if keepAwake.isViewShown {
+                KeepAwakeView(keepAwake: keepAwake)
             } else {
                 MessageArea(
-                    messages: panelMessages(monitor, cloudLogins: cloudLogins, locale: .current),
+                    messages: panelMessages(monitor, cloudLogins: cloudLogins, keepAwake: keepAwake, locale: .current),
                     openActivityMonitor: ActivityMonitor.open,
-                    extraActions: cloudLoginsMessageActions(cloudLogins, locale: .current))
+                    extraActions: panelMessageActions(cloudLogins: cloudLogins, keepAwake: keepAwake, locale: .current))
                 CardGrid(spacing: Self.cardSpacing) {
                     ForEach(cards, id: \.title) { card in
                         CardView(
@@ -53,6 +56,7 @@ struct PanelView: View {
                     serverCard
                     containerCard
                     loginsCard
+                    KeepAwakeCardView(keepAwake: keepAwake)
                 }
             }
             PanelFooter(

@@ -11,6 +11,7 @@ let package = Package(
         .library(name: "Containers", targets: ["Containers"]),
         .library(name: "CloudLogins", targets: ["CloudLogins"]),
         .library(name: "KeepAwake", targets: ["KeepAwake"]),
+        .library(name: "AIUsage", targets: ["AIUsage"]),
         .executable(name: "print-keepawake-requirement", targets: ["print-keepawake-requirement"])
     ],
     targets: [
@@ -27,6 +28,10 @@ let package = Package(
             dependencies: ["CCloudLoginsSQLite"],
             swiftSettings: [.swiftLanguageMode(.v6)]),
         .target(name: "KeepAwake", swiftSettings: [.swiftLanguageMode(.v6)]),
+        .target(
+            name: "AIUsage",
+            dependencies: ["CCloudLoginsSQLite"],
+            swiftSettings: [.swiftLanguageMode(.v6)]),
         .executableTarget(
             name: "print-keepawake-requirement",
             dependencies: ["KeepAwake"],
@@ -36,6 +41,7 @@ let package = Package(
         .testTarget(name: "LocalServersTests", dependencies: ["LocalServers"]),
         .testTarget(name: "ContainersTests", dependencies: ["Containers"], resources: [.process("Resources")]),
         .testTarget(name: "CloudLoginsTests", dependencies: ["CloudLogins"]),
-        .testTarget(name: "KeepAwakeTests", dependencies: ["KeepAwake"])
+        .testTarget(name: "KeepAwakeTests", dependencies: ["KeepAwake"]),
+        .testTarget(name: "AIUsageTests", dependencies: ["AIUsage"])
     ]
 )

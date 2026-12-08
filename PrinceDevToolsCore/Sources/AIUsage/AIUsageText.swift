@@ -57,7 +57,10 @@ public enum AIUsageText {
             let value = "\(pct) % max"
             let detail: String
             if tone == .red || tone == .yellow {
-                detail = "\(peak.snapshot.provider.shortName) · \(peak.window.label)"
+                let prefix = peak.snapshot.provider.shortName
+                detail = peak.window.label.hasPrefix(prefix)
+                    ? peak.window.label
+                    : "\(prefix) · \(peak.window.label)"
             } else {
                 detail = snapshots.count == 1 ? peak.snapshot.provider.shortName : "\(snapshots.count) active"
             }
@@ -140,8 +143,11 @@ public enum AIUsageText {
 
     public static func resetCountdown(until resetDate: Date, now: Date = Date()) -> String? {
         let interval = resetDate.timeIntervalSince(now)
+        guard interval.isFinite else { return nil }
         guard interval > 0 else { return "Resets soon" }
-        let totalMinutes = Int(ceil(interval / 60))
+        let minutesDouble = ceil(interval / 60)
+        guard minutesDouble < Double(Int.max) else { return nil }
+        let totalMinutes = Int(minutesDouble)
         if totalMinutes < 60 {
             return "Resets in \(totalMinutes)m"
         }

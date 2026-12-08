@@ -46,9 +46,7 @@ final class AIUsageMonitor {
         isSleeping = true
         timer?.invalidate()
         timer = nil
-        refreshTask?.cancel()
-        refreshTask = nil
-        isRefreshing = false
+        cancelInFlightRefresh()
     }
 
     func wake() {
@@ -84,15 +82,15 @@ final class AIUsageMonitor {
     /// User-initiated Keychain unlock for a Claude or Antigravity account whose Keychain entry
     /// requires one-time approval.
     func unlockKeychain(for accountID: UUID) {
-        guard let account = settings.accounts.first(where: { $0.id == accountID }) else {
-            return
-        }
-        refreshTask?.cancel()
-        refreshTask = nil
-        isRefreshing = false
+        guard !isSleeping,
+              let account = settings.accounts.first(where: { $0.id == accountID }),
+              account.provider != .kiro
+        else { return }
+        cancelInFlightRefresh()
+        isRefreshing = true
         let claude = claudeFetcher
         let antigravity = antigravityFetcher
-        Task { [weak self] in
+        refreshTask = Task { [weak self] in
             let (newState, snapshot): (AIAccountState, AIUsageSnapshot?)
             switch account.provider {
             case .claude:
@@ -115,11 +113,23 @@ final class AIUsageMonitor {
             case .kiro:
                 return
             }
-            guard let self, let index = self.statuses.firstIndex(where: { $0.id == accountID }) else { return }
-            self.applyOutcome(at: index, state: newState, snapshot: snapshot)
+            guard !Task.isCancelled, let self else { return }
+            if let index = self.statuses.firstIndex(where: { $0.id == accountID }) {
+                self.applyOutcome(at: index, state: newState, snapshot: snapshot)
+            }
             if snapshot != nil {
                 self.lastRefreshAt = Date()
             }
+            self.isRefreshing = false
+        }
+    }
+
+    private func cancelInFlightRefresh() {
+        refreshTask?.cancel()
+        refreshTask = nil
+        isRefreshing = false
+        for index in statuses.indices where statuses[index].state == .loading {
+            statuses[index].state = statuses[index].lastSnapshot == nil ? .idle : .loaded
         }
     }
 
@@ -199,7 +209,7 @@ final class AIUsageMonitor {
             scheduleTimer()
         }
         if triggerRefresh && !isSleeping {
-            refresh(force: true)
+            refresh(force: false)
         }
     }
 
@@ -217,7 +227,7 @@ final class AIUsageMonitor {
     private func refresh(force: Bool) {
         guard !isSleeping else { return }
         if !force, isRefreshing { return }
-        refreshTask?.cancel()
+        cancelInFlightRefresh()
 
         let accountsToFetch = settings.accounts.filter(\.isEnabled)
         guard !accountsToFetch.isEmpty else {

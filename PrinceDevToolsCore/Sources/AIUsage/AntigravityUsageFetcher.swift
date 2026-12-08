@@ -18,10 +18,12 @@ public enum AntigravityKeychainLookup: Equatable, Sendable {
 }
 
 public struct AntigravityLocalEndpoint: Equatable, Sendable {
+    public let host: String
     public let port: UInt16
     public let csrfToken: String?
 
-    public init(port: UInt16, csrfToken: String? = nil) {
+    public init(host: String = "127.0.0.1", port: UInt16, csrfToken: String? = nil) {
+        self.host = host
         self.port = port
         self.csrfToken = csrfToken
     }
@@ -76,19 +78,28 @@ public struct AntigravityUsageFetcher: Sendable {
     }
 
     public func fetch(account: AIAccountConfig, allowKeychainInteraction: Bool = false) async -> AntigravityUsageFetchOutcome {
-        // 1. If a custom OAuth JSON file is configured (or default oauth_creds.json exists), try remote API.
-        if let credsURL = resolveOAuthCredentialsURL(sourcePath: account.sourcePath),
-           FileManager.default.isReadableFile(atPath: credsURL.path)
-        {
+        // 1. Custom path: short-circuit cleanly if configured (never fall back to default Keychain/loopback).
+        if let customPath = account.sourcePath?.trimmingCharacters(in: .whitespacesAndNewlines), !customPath.isEmpty {
+            guard let credsURL = resolveOAuthCredentialsURL(sourcePath: customPath),
+                  FileManager.default.isReadableFile(atPath: credsURL.path)
+            else { return .notConfigured }
             return await fetchRemoteFile(credentialsURL: credsURL, account: account)
         }
 
-        // If the user explicitly supplied a custom path that doesn't exist, report not configured.
-        if let path = account.sourcePath?.trimmingCharacters(in: .whitespacesAndNewlines), !path.isEmpty {
-            return .notConfigured
+        // 2. Default auto-discovered account: try default oauth_creds.json only when it yields a valid token.
+        if let credsURL = resolveOAuthCredentialsURL(sourcePath: nil),
+           let data = AIUsageSafeIO.readRegularFile(at: credsURL),
+           let creds = try? JSONDecoder().decode(OAuthCredentialsFile.self, from: data),
+           let accessToken = AIUsageSafeIO.sanitizeHeaderToken(creds.resolvedAccessToken)
+        {
+            return await fetchRemote(
+                accessToken: accessToken,
+                storedProjectID: creds.resolvedProjectID,
+                email: creds.resolvedEmail,
+                account: account)
         }
 
-        // 2. Default auto-discovered account: read `agy` OAuth credentials from macOS Keychain.
+        // 3. Default auto-discovered account: read `agy` OAuth credentials from macOS Keychain.
         switch keychainReader(allowKeychainInteraction) {
         case .credentials(let accessToken, let email):
             return await fetchRemote(accessToken: accessToken, storedProjectID: nil, email: email, account: account)
@@ -98,7 +109,7 @@ public struct AntigravityUsageFetcher: Sendable {
             break
         }
 
-        // 3. Fallback: probe locally running Antigravity Desktop loopback ports.
+        // 4. Fallback: probe locally running Antigravity Desktop loopback ports.
         let endpoints = localEndpointDiscovery()
         guard !endpoints.isEmpty else {
             return .notConfigured
@@ -260,7 +271,7 @@ public struct AntigravityUsageFetcher: Sendable {
         }
         var result: AnyObject?
         let status = SecItemCopyMatching(query as CFDictionary, &result)
-        if status == errSecInteractionNotAllowed || status == errSecAuthFailed {
+        if status == errSecInteractionNotAllowed || status == errSecAuthFailed || status == errSecUserCanceled {
             return .interactionRequired
         }
         guard status == errSecSuccess, let data = result as? Data,
@@ -328,7 +339,7 @@ public struct AntigravityUsageFetcher: Sendable {
                 .utf8)
         for endpoint in endpoints {
             if Task.isCancelled { return .error("Cancelled") }
-            guard let url = URL(string: "https://127.0.0.1:\(endpoint.port)\(Self.getUserStatusPath)") else { continue }
+            guard let url = URL(string: "https://\(endpoint.host):\(endpoint.port)\(Self.getUserStatusPath)") else { continue }
             var request = URLRequest(url: url)
             request.httpMethod = "POST"
             request.timeoutInterval = 4
@@ -429,7 +440,8 @@ public struct AntigravityUsageFetcher: Sendable {
         case "5h": return "5h"
         case "weekly": return "Weekly"
         default:
-            return fallback?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "Quota"
+            let trimmed = fallback?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            return trimmed.isEmpty ? "Quota" : trimmed
         }
     }
 
@@ -504,7 +516,7 @@ public struct AntigravityUsageFetcher: Sendable {
         let pidCount = Int(bytes) / MemoryLayout<pid_t>.stride
 
         var endpoints: [AntigravityLocalEndpoint] = []
-        var seen: Set<UInt16> = []
+        var seen: Set<String> = []
         var pathBuffer = [CChar](repeating: 0, count: Int(MAXPATHLEN) * 4)
 
         for index in 0..<pidCount {
@@ -519,14 +531,14 @@ public struct AntigravityUsageFetcher: Sendable {
                 || (basename.hasPrefix("language_server") && path.contains("antigravity"))
             guard isAntigravityServer else { continue }
 
-            let ports = listeningLoopbackTCPPorts(for: pid)
-            guard !ports.isEmpty else { continue }
+            let listeners = listeningLoopbackTCPPorts(for: pid)
+            guard !listeners.isEmpty else { continue }
             let csrfToken = extractCSRFToken(for: pid)
-            for port in ports where seen.insert(port).inserted {
-                endpoints.append(AntigravityLocalEndpoint(port: port, csrfToken: csrfToken))
+            for listener in listeners where seen.insert("\(listener.host):\(listener.port)").inserted {
+                endpoints.append(AntigravityLocalEndpoint(host: listener.host, port: listener.port, csrfToken: csrfToken))
             }
         }
-        return endpoints.sorted { $0.port < $1.port }
+        return endpoints.sorted { ($0.port, $0.host) < ($1.port, $1.host) }
     }
 
     /// Reads `KERN_PROCARGS2` for a user-owned process to extract `--csrf_token` from argv or
@@ -563,7 +575,7 @@ public struct AntigravityUsageFetcher: Sendable {
         return nil
     }
 
-    private static func listeningLoopbackTCPPorts(for pid: pid_t) -> [UInt16] {
+    private static func listeningLoopbackTCPPorts(for pid: pid_t) -> [(host: String, port: UInt16)] {
         let fdBytes = proc_pidinfo(pid, PROC_PIDLISTFDS, 0, nil, 0)
         guard fdBytes > 0 else { return [] }
         let fdSize = MemoryLayout<proc_fdinfo>.stride
@@ -573,7 +585,7 @@ public struct AntigravityUsageFetcher: Sendable {
         guard actualBytes > 0 else { return [] }
         let actualCount = Int(actualBytes) / fdSize
 
-        var ports: [UInt16] = []
+        var listeners: [(host: String, port: UInt16)] = []
         for index in 0..<actualCount {
             let fd = fds[index]
             guard fd.proc_fdtype == UInt32(PROX_FDTYPE_SOCKET) else { continue }
@@ -585,26 +597,26 @@ public struct AntigravityUsageFetcher: Sendable {
             guard socketInfo.psi.soi_proto.pri_tcp.tcpsi_state == TSI_S_LISTEN else { continue }
             let family = socketInfo.psi.soi_family
             let ini = socketInfo.psi.soi_proto.pri_tcp.tcpsi_ini
-            let isLoopbackOrAny: Bool
+            let host: String?
             if family == AF_INET {
                 let addr = UInt32(bigEndian: ini.insi_laddr.ina_46.i46a_addr4.s_addr)
-                isLoopbackOrAny = addr == INADDR_LOOPBACK || addr == INADDR_ANY
+                host = (addr == INADDR_LOOPBACK || addr == INADDR_ANY) ? "127.0.0.1" : nil
             } else if family == AF_INET6 {
                 var v6 = ini.insi_laddr.ina_6
                 var buf = [CChar](repeating: 0, count: Int(INET6_ADDRSTRLEN))
                 let str = inet_ntop(AF_INET6, &v6, &buf, socklen_t(INET6_ADDRSTRLEN)).map { String(cString: $0) }
-                isLoopbackOrAny = str == "::1" || str == "::"
+                host = (str == "::1" || str == "::") ? "[::1]" : nil
             } else {
-                isLoopbackOrAny = false
+                host = nil
             }
-            guard isLoopbackOrAny else { continue }
+            guard let host else { continue }
             let rawPort = ini.insi_lport
             let port = UInt16(bigEndian: UInt16(truncatingIfNeeded: rawPort))
             if port > 0 {
-                ports.append(port)
+                listeners.append((host: host, port: port))
             }
         }
-        return ports
+        return listeners
     }
 
     private static func parseISO8601(_ value: String?) -> Date? {

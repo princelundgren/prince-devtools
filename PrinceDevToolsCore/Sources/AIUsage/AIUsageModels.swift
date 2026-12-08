@@ -209,6 +209,11 @@ public struct AIUsageSettings: Codable, Equatable, Sendable {
     public static let defaultWarningThresholdPercent = 80
     public static let defaultCriticalThresholdPercent = 95
 
+    /// Validates a user-entered custom account path (absolute after tilde expansion, no control characters).
+    public static func isValidSourcePath(_ raw: String) -> Bool {
+        AIUsageSafeIO.normalizedAbsolutePath(raw) != nil
+    }
+
     public var refreshIntervalMinutes: Int
     public var warningThresholdPercent: Int
     public var criticalThresholdPercent: Int

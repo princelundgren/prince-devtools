@@ -42,6 +42,6 @@ let package = Package(
         .testTarget(name: "ContainersTests", dependencies: ["Containers"], resources: [.process("Resources")]),
         .testTarget(name: "CloudLoginsTests", dependencies: ["CloudLogins"]),
         .testTarget(name: "KeepAwakeTests", dependencies: ["KeepAwake"]),
-        .testTarget(name: "AIUsageTests", dependencies: ["AIUsage"])
+        .testTarget(name: "AIUsageTests", dependencies: ["AIUsage", "CCloudLoginsSQLite"])
     ]
 )

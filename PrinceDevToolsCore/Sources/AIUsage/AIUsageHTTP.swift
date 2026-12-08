@@ -11,7 +11,7 @@ public enum AIUsageHTTPError: Error, Equatable, Sendable {
 }
 
 /// Ephemeral HTTP client that disables disk/memory caches, disables cookies, and refuses
-/// cross-host redirects so bearer tokens are never forwarded to another origin.
+/// all redirects so bearer and CSRF tokens are never forwarded to another endpoint.
 public final class AIUsageHTTPClient: AIUsageHTTPTransport, @unchecked Sendable {
     private let session: URLSession
     private let delegate: SessionDelegate

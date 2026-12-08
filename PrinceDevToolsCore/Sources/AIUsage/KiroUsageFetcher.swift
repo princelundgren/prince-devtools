@@ -280,7 +280,7 @@ public struct KiroUsageFetcher: Sendable {
 
     private static func formatCredits(_ value: Double) -> String {
         if value.rounded() == value {
-            return String(Int(value))
+            return String(format: "%.0f", value)
         }
         return String(format: "%.1f", value)
     }

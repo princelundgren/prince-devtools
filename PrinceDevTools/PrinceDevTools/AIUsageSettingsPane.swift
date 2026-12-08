@@ -32,7 +32,9 @@ struct AIUsageSettingsPane: View {
                     value: Binding(
                         get: { aiUsage.settings.criticalThresholdPercent },
                         set: { aiUsage.setCriticalThreshold($0) }),
-                    in: AIUsageSettings.criticalRange,
+                    in: max(
+                        AIUsageSettings.criticalRange.lowerBound,
+                        aiUsage.settings.warningThresholdPercent)...AIUsageSettings.criticalRange.upperBound,
                     step: 5)
                 SettingsNote(
                     "AI Usage refreshes on a low-frequency timer while the Mac is awake and raises a panel and menu bar alert when an enabled account crosses these thresholds. No macOS notifications are sent.")
@@ -65,7 +67,7 @@ struct AIUsageSettingsPane: View {
                         newLabel = ""
                         newSourcePath = ""
                     }
-                    .disabled(newSourcePath.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(!AIUsageSettings.isValidSourcePath(newSourcePath))
                 }
                 SettingsNote(
                     "Point Claude to a custom CLAUDE_CONFIG_DIR, Kiro to a custom KIRO_DATA_DIR or data.sqlite3 file, or Gemini (Antigravity) to an OAuth credentials JSON file.")

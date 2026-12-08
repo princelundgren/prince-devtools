@@ -105,8 +105,8 @@ and **Gemini (Antigravity)** accounts, with panel and menu bar attention when a 
   `ANTIGRAVITY_SERVER_CSRF_TOKEN` via `KERN_PROCARGS2`, querying
   `POST https://127.0.0.1:<port>/exa.language_server_pb.LanguageServerService/GetUserStatus` with
   `Connect-Protocol-Version: 1` and `X-Codeium-Csrf-Token`. A dedicated loopback-only
-  `URLSessionDelegate` trusts the local self-signed certificate strictly for `127.0.0.1` /
-  `localhost`.
+  `URLSessionDelegate` trusts the local self-signed certificate strictly for `127.0.0.1` and
+  `::1`.
 - **Windows parsed:** groups model quotas into **Gemini models** and **Claude & GPT** by taking the
   lowest `remainingFraction` in each pool (`usedPercent = (1 - remainingFraction) * 100`), keeping
   that model's `resetTime`. When neither credentials nor a running process are present, reports

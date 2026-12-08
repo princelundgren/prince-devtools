@@ -174,7 +174,7 @@ public struct ClaudeUsageFetcher: Sendable {
         }
         var result: AnyObject?
         let status = SecItemCopyMatching(query as CFDictionary, &result)
-        if status == errSecInteractionNotAllowed || status == errSecAuthFailed {
+        if status == errSecInteractionNotAllowed || status == errSecAuthFailed || status == errSecUserCanceled {
             return .interactionRequired
         }
         guard status == errSecSuccess, let data = result as? Data else {
@@ -232,8 +232,8 @@ public struct ClaudeUsageFetcher: Sendable {
             .trimmingCharacters(in: .whitespacesAndNewlines),
             !raw.isEmpty
         else { return nil }
-        if let seconds = TimeInterval(raw), seconds >= 0 {
-            return now.addingTimeInterval(seconds)
+        if let seconds = TimeInterval(raw), seconds.isFinite, seconds >= 0 {
+            return now.addingTimeInterval(min(seconds, 86_400))
         }
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")

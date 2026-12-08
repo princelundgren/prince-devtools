@@ -133,7 +133,7 @@ final class HelperService: @unchecked Sendable {
     private func armIdleExit() {
         pendingIdleExit?.cancel()
         let idleExit = DispatchWorkItem { [self] in
-            guard book.isEmpty, SleepFlagReader.read() == false else { return }
+            guard book.isEmpty else { return }
             helperLog.info("Idle; exiting")
             exit(EXIT_SUCCESS)
         }

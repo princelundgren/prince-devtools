@@ -30,7 +30,11 @@ enum SleepFlag {
         }
         guard exited.wait(timeout: .now() + timeout) == .success else {
             // Helper ignores SIGTERM (for its DispatchSource), which children inherit; use SIGKILL.
-            kill(process.processIdentifier, SIGKILL)
+            let pid = process.processIdentifier
+            if pid > 0, process.isRunning {
+                kill(pid, SIGKILL)
+                _ = exited.wait(timeout: .now() + .seconds(1))
+            }
             helperLog.error("\(executable.path, privacy: .public) \(arguments, privacy: .public) didn't exit in time; killed it")
             return false
         }

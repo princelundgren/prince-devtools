@@ -86,7 +86,10 @@ public struct BootFile: Sendable {
         }
         let bytes = Array(session.uuidString.utf8)
         let wrote = bytes.withUnsafeBytes { Darwin.write(tempFD, $0.baseAddress, $0.count) }
-        guard wrote == bytes.count, fsync(tempFD) == 0 else {
+        guard wrote == bytes.count else {
+            throw NSError(domain: NSPOSIXErrorDomain, code: wrote < 0 ? Int(errno) : Int(EIO))
+        }
+        guard fsync(tempFD) == 0 else {
             throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
         }
         guard renameat(fd, tempName, fd, "keepawake-boot-session") == 0 else {

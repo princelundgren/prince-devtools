@@ -37,6 +37,7 @@ final class KeepAwakeMonitor {
     @ObservationIgnored private var isPanelShown = false
     @ObservationIgnored private var hasRequestedNotificationAuth = false
     @ObservationIgnored private var preserveChangeFailedOnAdopt = false
+    @ObservationIgnored private var sentKeepAwakeInReadFlag = false
     /// `nil` when `kern.bootsessionuuid` couldn't be read at launch.
     @ObservationIgnored private let bootSession = BootSession.current()
 
@@ -219,6 +220,7 @@ final class KeepAwakeMonitor {
         case .openLoginItems:
             helper.openLoginItems()
         case .keepAwake:
+            sentKeepAwakeInReadFlag = true
             helper.send(.keepAwake)
         case .allowSleep:
             helper.send(.allowSleep)
@@ -344,6 +346,7 @@ final class KeepAwakeMonitor {
                 preserveChangeFailedOnAdopt = false
             } else {
                 changeFailed = false
+                preserveChangeFailedOnAdopt = false
             }
         }
         if call == .reguard && !ok {
@@ -352,11 +355,14 @@ final class KeepAwakeMonitor {
         } else {
             if !ok {
                 changeFailed = true
-                preserveChangeFailedOnAdopt = (call == .allowSleep)
             }
             send(.helperReplied(ok: ok))
         }
+        sentKeepAwakeInReadFlag = false
         readFlag()
+        if call == .allowSleep && !ok {
+            preserveChangeFailedOnAdopt = sentKeepAwakeInReadFlag
+        }
     }
 
     private func powerSourceChanged() {

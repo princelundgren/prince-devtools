@@ -553,17 +553,19 @@ public struct AntigravityUsageFetcher: Sendable {
             return nil
         }
         var buffer = [UInt8](repeating: 0, count: size)
-        guard sysctl(&mib, UInt32(mib.count), &buffer, &size, nil, 0) == 0 else {
+        guard sysctl(&mib, UInt32(mib.count), &buffer, &size, nil, 0) == 0,
+              size > MemoryLayout<Int32>.size
+        else {
             return nil
         }
-        let strings = buffer.dropFirst(MemoryLayout<Int32>.size)
+        let strings = buffer.prefix(size).dropFirst(MemoryLayout<Int32>.size)
             .split(separator: 0, omittingEmptySubsequences: true)
             .compactMap { String(bytes: $0, encoding: .utf8) }
 
         for (index, entry) in strings.enumerated() {
             if entry == "--csrf_token", index + 1 < strings.count {
                 let candidate = strings[index + 1].trimmingCharacters(in: .whitespacesAndNewlines)
-                if !candidate.isEmpty { return candidate }
+                if !candidate.isEmpty, !candidate.hasPrefix("-") { return candidate }
             }
             if entry.hasPrefix("--csrf_token=") {
                 let candidate = String(entry.dropFirst("--csrf_token=".count)).trimmingCharacters(in: .whitespacesAndNewlines)

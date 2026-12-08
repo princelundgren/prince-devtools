@@ -306,11 +306,12 @@ final class AIUsageMonitor {
                 guard let index = self.statuses.firstIndex(where: { $0.id == id }) else { continue }
                 self.applyOutcome(at: index, state: newState, snapshot: snapshot)
             }
-            let allFailedWithError = !results.isEmpty && results.allSatisfy {
+            let anyFailedWithError = results.contains {
                 if case .error = $0.1 { return true }
                 return false
             }
-            if !allFailedWithError {
+            let anyLoaded = results.contains { $0.1 == .loaded }
+            if !anyFailedWithError || anyLoaded {
                 self.lastRefreshAt = Date()
             }
             self.isRefreshing = false

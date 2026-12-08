@@ -197,9 +197,10 @@ public struct KiroUsageFetcher: Sendable {
         let profileJSON = try queryOptionalValue(
             db: db,
             sql: "SELECT value FROM state WHERE key = 'api.codewhisperer.profile'")
+        let trimmedProfile = profileJSON?.trimmingCharacters(in: .whitespacesAndNewlines)
         let profileARN: String?
-        if let profileJSON {
-            guard let arn = jsonString(in: profileJSON, key: "arn") else {
+        if let trimmedProfile, !trimmedProfile.isEmpty, trimmedProfile != "null" {
+            guard let arn = jsonString(in: trimmedProfile, key: "arn") else {
                 throw KiroIdentityError.invalidProfileARN
             }
             profileARN = arn

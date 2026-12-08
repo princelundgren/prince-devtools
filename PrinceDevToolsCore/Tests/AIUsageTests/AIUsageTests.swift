@@ -169,6 +169,30 @@ struct AIUsageTests {
         }
     }
 
+    @Test("Kiro reports database error on corrupt SQLite file instead of notConfigured")
+    func kiroReportsCorruptDatabase() async throws {
+        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        try Data("not a sqlite database".utf8).write(to: tempDir.appendingPathComponent("data.sqlite3"))
+        let fetcher = KiroUsageFetcher(transport: FakeTransport { req in (Data(), makeHTTPResponse(url: req.url!, statusCode: 200)) })
+        let outcome = await fetcher.fetch(account: AIAccountConfig(provider: .kiro, label: "Default", sourcePath: tempDir.path))
+        if case .error = outcome {} else {
+            Issue.record("Expected .error for corrupt SQLite file, got \(outcome)")
+        }
+    }
+
+    @Test("Kiro rejects invalid credit bounds")
+    func kiroRejectsInvalidCreditBounds() {
+        let invalid = Data(
+            #"{"usageBreakdownList":[{"resourceType":"CREDIT","currentUsageWithPrecision":10,"usageLimitWithPrecision":100,"currentOveragesWithPrecision":20}]}"#
+                .utf8)
+        #expect(throws: Error.self) {
+            _ = try KiroUsageFetcher.parseUsageWindows(from: invalid)
+        }
+    }
+
     // MARK: - Antigravity
 
     @Test("Antigravity parses local GetUserStatus into Gemini and Claude/GPT pools")

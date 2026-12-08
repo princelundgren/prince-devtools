@@ -316,15 +316,19 @@ public enum SessionDiscoverer {
         for index in 0..<argv.count {
             let entry = argv[index]
             if entry == "--conversation" || entry == "--resume" || entry == "-r", index + 1 < argv.count {
-                if let value = trimmedNonEmpty(argv[index + 1]), !value.hasPrefix("-") {
+                if let value = trimmedNonEmpty(argv[index + 1]), UUID(uuidString: value) != nil {
                     return value
                 }
             } else if entry.hasPrefix("--conversation=") {
-                if let value = trimmedNonEmpty(String(entry.dropFirst("--conversation=".count))) {
+                if let value = trimmedNonEmpty(String(entry.dropFirst("--conversation=".count))),
+                   UUID(uuidString: value) != nil
+                {
                     return value
                 }
             } else if entry.hasPrefix("--resume=") {
-                if let value = trimmedNonEmpty(String(entry.dropFirst("--resume=".count))) {
+                if let value = trimmedNonEmpty(String(entry.dropFirst("--resume=".count))),
+                   UUID(uuidString: value) != nil
+                {
                     return value
                 }
             }
@@ -426,7 +430,10 @@ public enum SessionDiscoverer {
                 .appendingPathComponent("sessions")
                 .appendingPathComponent("\(pid).json"))
             : nil)
-        guard let data, let record = parseClaudeSessionFile(data) else { return nil }
+        guard let data,
+              let record = parseClaudeSessionFile(data),
+              SessionRestorer.isValidSessionID(record.sessionID, agent: .claude)
+        else { return nil }
 
         let worktree = parseClaudeWorktree(cwd: record.cwd)
         return SavedSession(

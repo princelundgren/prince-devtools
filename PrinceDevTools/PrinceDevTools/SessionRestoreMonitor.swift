@@ -52,9 +52,10 @@ final class SessionRestoreMonitor {
         postRestoreRefreshTask = nil
         guard settings.autoSnapshotEnabled else { return }
         // Best-effort synchronous snapshot before the Mac goes to sleep.
+        snapshotGeneration &+= 1
         let found = SessionDiscoverer.scan(source: .live)
         liveSessionIDs = Set(found.map(\.id))
-        if let updated = store.recordSnapshot(sessions: found) {
+        if !found.isEmpty, let updated = store.recordSnapshot(sessions: found) {
             snapshot = updated
             existingDirectories = Self.computeExistingDirectories(for: updated.sessions)
         }
@@ -108,15 +109,19 @@ final class SessionRestoreMonitor {
                 guard let self else { return }
                 self.liveSessionIDs = Set(found.map(\.id))
                 guard self.snapshotGeneration == generation else { return }
-                if !found.isEmpty, let updated = self.store.recordSnapshot(sessions: found) {
-                    self.snapshot = updated
+                if found.isEmpty {
                     self.existingDirectories = candidateDirs
+                    self.statusBanner = "No live agent sessions found in Orca or Herdr"
                 } else {
-                    self.existingDirectories = candidateDirs
+                    let newSnapshot = SessionSnapshot(savedAt: Date(), sessions: found)
+                    if self.store.save(newSnapshot) {
+                        self.snapshot = newSnapshot
+                        self.existingDirectories = candidateDirs
+                        self.statusBanner = "Saved \(found.count) \(found.count == 1 ? "session" : "sessions")"
+                    } else {
+                        self.statusBanner = "Could not save snapshot"
+                    }
                 }
-                self.statusBanner = found.isEmpty
-                    ? "No live agent sessions found in Orca or Herdr"
-                    : "Saved \(found.count) \(found.count == 1 ? "session" : "sessions")"
             }
         }
     }
@@ -234,6 +239,8 @@ final class SessionRestoreMonitor {
         postRestoreRefreshTask = nil
         let currentSettings = settings
         let homeURL = URL(fileURLWithPath: NSHomeDirectory())
+        let generation = snapshotGeneration
+        let savedSessions = snapshot?.sessions ?? []
 
         Task.detached(priority: .userInitiated) {
             let liveFound = SessionDiscoverer.scan(source: .live)
@@ -251,11 +258,15 @@ final class SessionRestoreMonitor {
                 })
             let summary = await SessionRestorer.execute(plan: plan)
             let postLive = SessionDiscoverer.scan(source: .live)
+            let updatedDirs = Self.computeExistingDirectories(for: savedSessions)
 
             await MainActor.run { [weak self] in
                 guard let self else { return }
                 self.isRestoring = false
                 self.liveSessionIDs = Set(postLive.map(\.id))
+                if self.snapshotGeneration == generation {
+                    self.existingDirectories = updatedDirs
+                }
                 self.statusBanner = SessionRestoreText.summaryMessage(for: summary)
                 if summary.restoredCount > 0 {
                     self.schedulePostRestoreLiveRefresh()

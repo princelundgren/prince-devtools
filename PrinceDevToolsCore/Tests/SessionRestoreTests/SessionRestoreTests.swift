@@ -87,6 +87,12 @@ struct SessionRestoreTests {
                 ]) == uuid)
         #expect(
             SessionDiscoverer.extractAgyConversationID(
+                argv: ["agy", "--resume", "latest"],
+                openVnodePaths: [
+                    "/Users/dev/.gemini/antigravity-cli/presence/\(uuid).lock",
+                ]) == uuid)
+        #expect(
+            SessionDiscoverer.extractAgyConversationID(
                 argv: ["agy"],
                 openVnodePaths: ["/Users/dev/.gemini/antigravity-cli/presence/not-a-uuid.lock"]) == nil)
     }

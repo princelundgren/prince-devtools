@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 public enum RestoreAction: Equatable, Sendable {
@@ -320,14 +321,41 @@ public enum SessionRestorer {
 
                 let stderrBuffer = BoundedStderrBuffer(limit: 4096)
                 let readHandle = stderrPipe.fileHandleForReading
-                readHandle.readabilityHandler = { handle in
-                    let chunk = handle.availableData
-                    guard !chunk.isEmpty else {
-                        handle.readabilityHandler = nil
-                        return
-                    }
-                    stderrBuffer.append(chunk)
+                let readFD = readHandle.fileDescriptor
+                let currentFlags = fcntl(readFD, F_GETFL)
+                if currentFlags >= 0 {
+                    _ = fcntl(readFD, F_SETFL, currentFlags | O_NONBLOCK)
                 }
+
+                let drainQueue = DispatchQueue(label: "com.princedevtools.sessionrestore.stderr")
+                let eofGroup = DispatchGroup()
+                eofGroup.enter()
+                final class LeaveOnce: @unchecked Sendable {
+                    private var left = false
+                    func leave(_ group: DispatchGroup) {
+                        if !left {
+                            left = true
+                            group.leave()
+                        }
+                    }
+                }
+                let eofTracker = LeaveOnce()
+                let readSource = DispatchSource.makeReadSource(fileDescriptor: readFD, queue: drainQueue)
+                readSource.setEventHandler {
+                    var chunk = [UInt8](repeating: 0, count: 4096)
+                    let n = Darwin.read(readFD, &chunk, chunk.count)
+                    if n > 0 {
+                        stderrBuffer.append(Data(chunk[0..<n]))
+                    } else if n == 0 || (n < 0 && errno != EINTR && errno != EAGAIN) {
+                        eofTracker.leave(eofGroup)
+                        readSource.cancel()
+                    }
+                }
+                readSource.setCancelHandler {
+                    eofTracker.leave(eofGroup)
+                    try? readHandle.close()
+                }
+                readSource.resume()
 
                 let exited = DispatchSemaphore(value: 0)
                 process.terminationHandler = { _ in
@@ -337,8 +365,7 @@ public enum SessionRestorer {
                 do {
                     try process.run()
                 } catch {
-                    readHandle.readabilityHandler = nil
-                    try? readHandle.close()
+                    readSource.cancel()
                     try? stderrPipe.fileHandleForWriting.close()
                     continuation.resume(returning: .failure(error))
                     return
@@ -350,16 +377,18 @@ public enum SessionRestorer {
                 let waitResult = exited.wait(timeout: .now() + .seconds(15))
                 if waitResult == .timedOut {
                     process.terminate()
-                    _ = exited.wait(timeout: .now() + .seconds(1))
-                    readHandle.readabilityHandler = nil
-                    try? readHandle.close()
+                    if exited.wait(timeout: .now() + .seconds(1)) == .timedOut && process.isRunning {
+                        kill(process.processIdentifier, SIGKILL)
+                        _ = exited.wait(timeout: .now() + .seconds(1))
+                    }
+                    readSource.cancel()
                     continuation.resume(returning: .failure(RestoreProcessError.timedOut))
                     return
                 }
 
                 process.waitUntilExit()
-                readHandle.readabilityHandler = nil
-                try? readHandle.close()
+                _ = eofGroup.wait(timeout: .now() + .milliseconds(250))
+                readSource.cancel()
 
                 if process.terminationStatus == 0 {
                     continuation.resume(returning: .success(()))

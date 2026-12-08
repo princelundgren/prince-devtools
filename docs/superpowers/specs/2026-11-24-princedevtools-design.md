@@ -103,7 +103,9 @@ single app must not become overwhelming (owner).
   `2026-12-06-cloud-logins-design.md`), `KeepAwake` (closed-lid keep-awake state machine,
   schedule, timers, auto-off rules, battery spacing, boot check and XPC protocol, no AppKit; its
   own design is `2026-12-07-keep-awake-design.md`, plus `print-keepawake-requirement` for release
-  verification). Tests per target.
+  verification), `AIUsage` (Claude, Kiro and Gemini/Antigravity quota fetching, multi-account
+  settings, threshold evaluation and wording, no AppKit; its own design is
+  `2026-12-08-ai-usage-design.md`). Tests per target.
 - CI, CodeQL, the Claude review workflow, Dependabot and `release.yml` adapted from
   prince-clockin. CI and the release's test job run on the maintainer's self-hosted pool
   `prince-devtools-macos`, a fresh macOS VM per job, as prince-clockin's do (owner,
@@ -206,7 +208,8 @@ single app must not become overwhelming (owner).
   Increase Contrast variants, and each element exposes a concise VoiceOver label and hint.
 - **A tool row that opens a second view** (Keep Awake, `2026-12-07-keep-awake-design.md`,
   Servers, `2026-11-26-localhost-servers-design.md`, Containers,
-  `2026-11-27-containers-design.md`, and Logins, `2026-12-06-cloud-logins-design.md`): a click
+  `2026-11-27-containers-design.md`, Logins, `2026-12-06-cloud-logins-design.md`, and AI Usage,
+  `2026-12-08-ai-usage-design.md`): a click
   shows the panel's second view in place of the messages, health box and tool rows, under a header
   with Back and the tool's title. The footer stays; the panel widens for the list views, narrows
   again on Back, and opens on the main page each time (except when a Cloud Logins or Keep Awake
@@ -364,7 +367,7 @@ Owner's requirement: no idle CPU, few idle wakeups, low RAM, no leaks.
   list is shown (`2026-11-26-localhost-servers-design.md`, "When it scans"), and the containers
   tool reads the runtimes' sockets on the same occasions, but never runs two scans at once
   (`2026-11-27-containers-design.md`, "When it scans").
-- **No subprocesses in System Health, LocalServers or Containers**; Cloud Logins runs the cloud
+- **No subprocesses in System Health, LocalServers, Containers or AIUsage**; Cloud Logins runs the cloud
   CLIs directly by executable and argument list (never through a shell string) for user-initiated
   logins and event-triggered validity checks, plus a fixed login-shell invocation (`zsh`/`bash`,
   with a 5 s timeout, cached once it succeeds) on the first CLI invocation to resolve `PATH`

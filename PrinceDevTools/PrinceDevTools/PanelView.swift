@@ -1,3 +1,4 @@
+import AIUsage
 import AppKit
 import CloudLogins
 import Containers
@@ -7,7 +8,8 @@ import SwiftUI
 import SystemHealth
 
 /// The menu bar panel: the messages, the read-only system health box and the Keep Awake, Servers,
-/// Containers and Logins rows, or one of those tools' second views in their place; and the footer.
+/// Containers, Logins and AI Usage rows, or one of those tools' second views in their place; and
+/// the footer.
 struct PanelView: View {
     private static let width: CGFloat = 320
     /// Second views that render multi-column tables (server list, container list) need more room than the main panel.
@@ -18,11 +20,14 @@ struct PanelView: View {
     let containers: ContainerMonitor
     let cloudLogins: CloudLoginsMonitor
     let keepAwake: KeepAwakeMonitor
+    let aiUsage: AIUsageMonitor
     let loginsSession: PanelSession
     let updater: Updater
     let openSettings: () -> Void
     /// Add Logins…: opens Settings → Cloud Logins (Logins tab) with its `+` menu popped open.
     let addLogins: () -> Void
+    /// Add Account…: opens Settings → AI Usage directly.
+    let openAIUsageSettings: () -> Void
     @State private var footerHeight: CGFloat = 0
 
     var body: some View {
@@ -41,9 +46,12 @@ struct PanelView: View {
                     addLogins: addLogins)
             } else if keepAwake.isViewShown {
                 KeepAwakeView(keepAwake: keepAwake)
+            } else if aiUsage.isViewShown {
+                AIUsageView(aiUsage: aiUsage, openAIUsageSettings: openAIUsageSettings)
             } else {
                 MessageArea(
-                    messages: panelMessages(monitor, cloudLogins: cloudLogins, keepAwake: keepAwake, locale: .current),
+                    messages: panelMessages(
+                        monitor, cloudLogins: cloudLogins, keepAwake: keepAwake, aiUsage: aiUsage, locale: .current),
                     openActivityMonitor: ActivityMonitor.open,
                     extraActions: panelMessageActions(cloudLogins: cloudLogins, keepAwake: keepAwake, locale: .current))
                 HealthMetricsView(items: cards.map { card in
@@ -60,6 +68,7 @@ struct PanelView: View {
                     serverRow
                     containerRow
                     loginsRow
+                    aiUsageRow
                 }
             }
             PanelFooter(
@@ -112,5 +121,20 @@ struct PanelView: View {
             detail: card.detail,
             accessibilityLabel: card.accessibilityLabel,
             action: CardAction(accessibilityHint: "Opens cloud logins", perform: cloudLogins.showView))
+    }
+
+    private var aiUsageRow: some View {
+        let card = AIUsageText.card(
+            statuses: aiUsage.statuses,
+            settings: aiUsage.settings,
+            isRefreshing: aiUsage.isRefreshing)
+        return ToolRowView(
+            title: AIUsageCard.title,
+            systemImage: AIUsageCard.symbolName,
+            tone: panelTone(card.tone),
+            value: card.value,
+            detail: card.detail,
+            accessibilityLabel: card.accessibilityLabel,
+            action: CardAction(accessibilityHint: "Opens AI usage", perform: aiUsage.showView))
     }
 }

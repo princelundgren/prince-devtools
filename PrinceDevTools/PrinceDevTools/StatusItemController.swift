@@ -35,6 +35,7 @@ final class StatusItemController: NSObject {
         monitor: HealthMonitor,
         cloudLogins: CloudLoginsMonitor,
         keepAwake: KeepAwakeMonitor,
+        aiUsage: AIUsageMonitor,
         updater: Updater,
         togglePanel: @escaping () -> Void,
         openSettings: @escaping () -> Void
@@ -56,7 +57,8 @@ final class StatusItemController: NSObject {
         Task { [weak self] in
             let labels = Observations {
                 menuBarLabel(
-                    messages: panelMessages(monitor, cloudLogins: cloudLogins, keepAwake: keepAwake, locale: .current))
+                    messages: panelMessages(
+                        monitor, cloudLogins: cloudLogins, keepAwake: keepAwake, aiUsage: aiUsage, locale: .current))
             }
             for await label in labels {
                 self?.show(label)

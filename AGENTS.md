@@ -9,9 +9,10 @@ Everything in this repository is public: code, docs, commit messages, issues and
 - **Privacy is a product feature.** No telemetry, analytics, crash reporting or SDK that collects
   any of them. The app carries only `com.apple.security.automation.apple-events` (for Cloud
   Logins' custom Terminal commands).
-- **Subprocesses only in `CloudLogins` and `KeepAwakeHelper`.** System Health, LocalServers and
-  Containers read the kernel through its APIs and container runtimes through their Docker Engine API
-  sockets, and open other apps only through `NSWorkspace`. `CloudLogins` runs the cloud CLIs
+- **Subprocesses only in `CloudLogins` and `KeepAwakeHelper`.** System Health, LocalServers,
+  Containers and AIUsage read the kernel through its APIs, container runtimes through their Docker
+  Engine API sockets, and AI quota endpoints over `URLSession` (with read-only credential/SQLite
+  reads and `libproc` loopback discovery), and open other apps only through `NSWorkspace`. `CloudLogins` runs the cloud CLIs
   directly by executable and argument list (never through a shell string) for user-initiated logins
   and event-triggered validity checks, plus a fixed login-shell invocation (`zsh`/`bash`, with a
   5 s timeout, cached once it succeeds) on the first CLI invocation to resolve `PATH`, and sends

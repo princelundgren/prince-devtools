@@ -7,7 +7,7 @@ A macOS menu bar app that gathers a developer's everyday status and one-click ac
 panel, in place of a menu bar app for each job.
 
 **Status:** being built; there is no release yet. Its tools are system health, localhost
-servers, containers, cloud logins and keep awake.
+servers, containers, cloud logins, keep awake and AI usage.
 
 ## What it does
 
@@ -32,6 +32,9 @@ servers, containers, cloud logins and keep awake.
 - **Keep awake**: keeps a MacBook awake with the lid closed on battery via a crash-safe privileged
   helper (`SMAppService.daemon`, registered only on first use), with one-click toggle, auto-off
   timers, weekday schedule, battery floor, Low Power Mode auto-off, and optional restart recovery.
+- **AI usage**: tracks quota and credit usage across Claude, Kiro and Gemini (Antigravity) accounts
+  with configurable yellow/red attention thresholds, auto-discovered local profiles and optional
+  extra accounts in Settings.
 - **Cheap to run**: no idle CPU, about one wakeup a minute until the panel is first opened, low
   RAM.
 - **Private**: no telemetry, analytics or crash reporting.

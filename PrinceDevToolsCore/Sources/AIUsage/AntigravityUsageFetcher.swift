@@ -32,7 +32,7 @@ public struct AntigravityLocalEndpoint: Equatable, Sendable {
 /// over `127.0.0.1` discovered via `libproc`.
 public struct AntigravityUsageFetcher: Sendable {
     public typealias LocalEndpointDiscovery = @Sendable () -> [AntigravityLocalEndpoint]
-    public typealias KeychainCredentialsReader = @Sendable (_ allowInteraction: Bool) -> AntigravityKeychainLookup
+    public typealias KeychainCredentialsReader = @Sendable (_ allowInteraction: Bool) async -> AntigravityKeychainLookup
 
     private static let getUserStatusPath = "/exa.language_server_pb.LanguageServerService/GetUserStatus"
     private static let loadCodeAssistURL = URL(
@@ -98,7 +98,7 @@ public struct AntigravityUsageFetcher: Sendable {
         }
 
         // 3. Default auto-discovered account: read `agy` OAuth credentials from macOS Keychain.
-        switch keychainReader(allowKeychainInteraction) {
+        switch await keychainReader(allowKeychainInteraction) {
         case .credentials(let accessToken, let email):
             return await fetchRemote(accessToken: accessToken, storedProjectID: nil, email: email, account: account)
         case .interactionRequired:
@@ -254,8 +254,8 @@ public struct AntigravityUsageFetcher: Sendable {
 
     // MARK: - Keychain (`agy` go-keyring-base64)
 
-    public static func readKeychainCredentials(allowInteraction: Bool) -> AntigravityKeychainLookup {
-        switch AIUsageSafeIO.readKeychainItem(
+    public static func readKeychainCredentials(allowInteraction: Bool) async -> AntigravityKeychainLookup {
+        switch await AIUsageSafeIO.readKeychainItem(
             service: keychainService,
             account: keychainAccount,
             allowInteraction: allowInteraction)

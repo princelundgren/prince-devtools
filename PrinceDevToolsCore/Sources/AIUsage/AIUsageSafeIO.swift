@@ -12,8 +12,9 @@ enum KeychainReadResult: Equatable, Sendable {
 /// rejects FIFOs/devices, foreign-owned files, control characters in paths, and oversized payloads.
 enum AIUsageSafeIO {
     static let maxCredentialBytes = 1_048_576 // 1 MiB
-    /// Serializes Keychain reads because `SecKeychainSetUserInteractionAllowed` is process-global.
-    private static let keychainLock = NSLock()
+    /// Serializes Keychain reads off Swift Concurrency's cooperative thread pool because
+    /// `SecKeychainSetUserInteractionAllowed` is process-global and interactive prompts block.
+    private static let keychainQueue = DispatchQueue(label: "com.princedevtools.aiusage.keychain")
 
     /// Validates a user-supplied custom path: rejects control characters, expands `~`, requires an
     /// absolute path, and normalizes trailing slashes.
@@ -78,17 +79,32 @@ enum AIUsageSafeIO {
         return nil
     }
 
-    /// Reads a generic-password item from the macOS Keychain.
+    /// Reads a generic-password item from the macOS Keychain off the cooperative thread pool.
     ///
     /// On file-based `login.keychain-db`, neither `kSecUseAuthenticationUISkip` nor
     /// `LAContext.interactionNotAllowed` suppresses the legacy ACL password dialog for items owned
-    /// by another app. `SecKeychainSetUserInteractionAllowed(false)` (serialized via `keychainLock`
+    /// by another app. `SecKeychainSetUserInteractionAllowed(false)` (serialized on `keychainQueue`
     /// because it is process-global) suppresses the dialog immediately and returns `errSecAuthFailed`
     /// (`-25293`) or `errSecInteractionNotAllowed` (`-25308`) when approval is required, while
     /// returning `errSecSuccess` when the app is already trusted.
     static func readKeychainItem(
         service: String,
         account: String? = nil,
+        allowInteraction: Bool
+    ) async -> KeychainReadResult {
+        await withCheckedContinuation { continuation in
+            keychainQueue.async {
+                continuation.resume(returning: readKeychainItemSync(
+                    service: service,
+                    account: account,
+                    allowInteraction: allowInteraction))
+            }
+        }
+    }
+
+    private static func readKeychainItemSync(
+        service: String,
+        account: String?,
         allowInteraction: Bool
     ) -> KeychainReadResult {
         var base: [String: Any] = [
@@ -100,50 +116,40 @@ enum AIUsageSafeIO {
             base[kSecAttrAccount as String] = account
         }
 
+        var previous: DarwinBoolean = true
+        _ = SecKeychainGetUserInteractionAllowed(&previous)
+        _ = SecKeychainSetUserInteractionAllowed(allowInteraction)
+        defer { _ = SecKeychainSetUserInteractionAllowed(previous.boolValue) }
+
         if !allowInteraction {
             var existsQuery = base
             existsQuery[kSecReturnAttributes as String] = true
             var attrs: AnyObject?
-            guard SecItemCopyMatching(existsQuery as CFDictionary, &attrs) == errSecSuccess else {
-                return .notFound
-            }
-
-            var silentQuery = base
-            silentQuery[kSecReturnData as String] = true
-
-            var result: AnyObject?
-            let status: OSStatus = keychainLock.withLock {
-                var previous: DarwinBoolean = true
-                _ = SecKeychainGetUserInteractionAllowed(&previous)
-                _ = SecKeychainSetUserInteractionAllowed(false)
-                defer { _ = SecKeychainSetUserInteractionAllowed(previous.boolValue) }
-                return SecItemCopyMatching(silentQuery as CFDictionary, &result)
-            }
-            if status == errSecSuccess, let data = result as? Data {
-                return .data(data)
-            }
-            if status == errSecInteractionNotAllowed
-                || status == errSecAuthFailed
-                || status == errSecUserCanceled
+            let existsStatus = SecItemCopyMatching(existsQuery as CFDictionary, &attrs)
+            if existsStatus == errSecInteractionNotAllowed
+                || existsStatus == errSecAuthFailed
+                || existsStatus == errSecUserCanceled
             {
                 return .interactionRequired
             }
-            return .notFound
+            guard existsStatus == errSecSuccess else {
+                return .notFound
+            }
         }
 
-        var interactiveQuery = base
-        interactiveQuery[kSecReturnData as String] = true
+        var dataQuery = base
+        dataQuery[kSecReturnData as String] = true
         var result: AnyObject?
-        let status: OSStatus = keychainLock.withLock {
-            _ = SecKeychainSetUserInteractionAllowed(true)
-            return SecItemCopyMatching(interactiveQuery as CFDictionary, &result)
+        let status = SecItemCopyMatching(dataQuery as CFDictionary, &result)
+        if status == errSecSuccess, let data = result as? Data {
+            return .data(data)
         }
-        if status == errSecInteractionNotAllowed || status == errSecAuthFailed || status == errSecUserCanceled {
+        if status == errSecInteractionNotAllowed
+            || status == errSecAuthFailed
+            || status == errSecUserCanceled
+        {
             return .interactionRequired
         }
-        guard status == errSecSuccess, let data = result as? Data else {
-            return .notFound
-        }
-        return .data(data)
+        return .notFound
     }
 }

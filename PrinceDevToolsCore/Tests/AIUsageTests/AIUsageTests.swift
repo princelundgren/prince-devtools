@@ -59,8 +59,10 @@ struct AIUsageTests {
         #expect(snapshot.windows.count == 4)
         #expect(snapshot.windows[0].id == "five_hour")
         #expect(snapshot.windows[0].usedPercent == 42.5)
+        #expect(snapshot.windows[0].resetsAt != nil)
         #expect(snapshot.windows[1].id == "seven_day")
         #expect(snapshot.windows[1].usedPercent == 81.0)
+        #expect(snapshot.windows[1].resetsAt != nil)
         #expect(snapshot.windows[3].id == "seven_day_opus")
         #expect(snapshot.windows[3].usedPercent == 5.0)
         #expect(snapshot.highestUsedPercent == 81.0)
@@ -161,6 +163,7 @@ struct AIUsageTests {
         #expect(snapshot.windows[0].id == "plan_credits")
         #expect(snapshot.windows[0].usedPercent == 100.0)
         #expect(snapshot.windows[0].detail == "500 / 500 credits")
+        #expect(snapshot.windows[0].resetsAt == Date(timeIntervalSince1970: 1_798_761_600))
         #expect(snapshot.windows[1].id == "overage_credits")
         #expect(snapshot.windows[1].usedPercent == 25.0)
         #expect(snapshot.windows[1].detail == "50 / 200 credits")
@@ -262,8 +265,10 @@ struct AIUsageTests {
         #expect(snapshot.windows.count == 2)
         #expect(snapshot.windows[0].id == "gemini")
         #expect(snapshot.windows[0].usedPercent == 75.0)
+        #expect(snapshot.windows[0].resetsAt != nil)
         #expect(snapshot.windows[1].id == "claude_gpt")
         #expect(snapshot.windows[1].usedPercent == 40.0)
+        #expect(snapshot.windows[1].resetsAt != nil)
     }
 
     @Test("Antigravity brackets raw IPv6 loopback host in GetUserStatus URL")
@@ -570,6 +575,32 @@ struct AIUsageTests {
             argv: [Array("agy".utf8), Array("--csrf_token".utf8), []],
             envp: [Array("UNRELATED=value".utf8)])
         #expect(AntigravityUsageFetcher.parseProcArgs2CSRFToken(emptyFlagBuf) == nil)
+
+        let argSpaceBuf = makeBuffer(
+            argc: 3,
+            argv: [Array("agy".utf8), Array("--csrf_token".utf8), Array("arg-secret".utf8)],
+            envp: [])
+        #expect(AntigravityUsageFetcher.parseProcArgs2CSRFToken(argSpaceBuf) == "arg-secret")
+
+        let argEqualsBuf = makeBuffer(
+            argc: 2,
+            argv: [Array("agy".utf8), Array("--csrf_token=eq-secret".utf8)],
+            envp: [])
+        #expect(AntigravityUsageFetcher.parseProcArgs2CSRFToken(argEqualsBuf) == "eq-secret")
+    }
+
+    @Test("Antigravity breaks equal-fraction quota ties deterministically by earliest resetTime")
+    func antigravityTieBreaking() throws {
+        let earlier = Date(timeIntervalSince1970: 1_796_710_000)
+        let later = Date(timeIntervalSince1970: 1_796_720_000)
+        let models = [
+            AntigravityUsageFetcher.ModelQuota(label: "Gemini A", modelID: "gemini-a", remainingFraction: 0.5, resetTime: nil),
+            AntigravityUsageFetcher.ModelQuota(label: "Gemini B", modelID: "gemini-b", remainingFraction: 0.5, resetTime: later),
+            AntigravityUsageFetcher.ModelQuota(label: "Gemini C", modelID: "gemini-c", remainingFraction: 0.5, resetTime: earlier),
+        ]
+        let windows = AntigravityUsageFetcher.groupIntoWindows(models)
+        #expect(windows.count == 1)
+        #expect(windows[0].resetsAt == earlier)
     }
 
     // MARK: - Helpers

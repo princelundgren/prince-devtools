@@ -19,7 +19,7 @@ public enum ClaudeKeychainLookup: Equatable, Sendable {
 /// Fetches Claude Code OAuth usage from `https://api.anthropic.com/api/oauth/usage` using
 /// read-only local credentials (`.credentials.json` or macOS Keychain).
 public struct ClaudeUsageFetcher: Sendable {
-    public typealias KeychainTokenReader = @Sendable (_ service: String, _ allowInteraction: Bool) -> ClaudeKeychainLookup
+    public typealias KeychainTokenReader = @Sendable (_ service: String, _ allowInteraction: Bool) async -> ClaudeKeychainLookup
 
     private static let usageURL = URL(string: "https://api.anthropic.com/api/oauth/usage")!
     private static let betaHeader = "oauth-2025-04-20"
@@ -46,7 +46,7 @@ public struct ClaudeUsageFetcher: Sendable {
 
     public func fetch(account: AIAccountConfig, allowKeychainInteraction: Bool = false) async -> ClaudeUsageFetchOutcome {
         let token: String
-        switch resolveAccessToken(sourcePath: account.sourcePath, allowInteraction: allowKeychainInteraction) {
+        switch await resolveAccessToken(sourcePath: account.sourcePath, allowInteraction: allowKeychainInteraction) {
         case .token(let resolved):
             token = resolved
         case .interactionRequired:
@@ -104,7 +104,7 @@ public struct ClaudeUsageFetcher: Sendable {
 
     // MARK: - Credentials
 
-    func resolveAccessToken(sourcePath: String?, allowInteraction: Bool = false) -> ClaudeKeychainLookup {
+    func resolveAccessToken(sourcePath: String?, allowInteraction: Bool = false) async -> ClaudeKeychainLookup {
         guard let configDir = resolvedConfigDirectory(sourcePath: sourcePath) else {
             return .notFound
         }
@@ -115,7 +115,7 @@ public struct ClaudeUsageFetcher: Sendable {
             return .token(token)
         }
         let service = Self.keychainServiceName(forCustomPath: sourcePath)
-        return keychainReader(service, allowInteraction)
+        return await keychainReader(service, allowInteraction)
     }
 
     private func resolvedConfigDirectory(sourcePath: String?) -> URL? {
@@ -158,8 +158,8 @@ public struct ClaudeUsageFetcher: Sendable {
     /// Reads a Claude Code Keychain entry. When `allowInteraction` is `false` (background refresh),
     /// never triggers a macOS Keychain password dialog and reports `.interactionRequired` if the
     /// item exists but needs one-time user approval.
-    public static func readKeychainToken(service: String, allowInteraction: Bool) -> ClaudeKeychainLookup {
-        switch AIUsageSafeIO.readKeychainItem(service: service, allowInteraction: allowInteraction) {
+    public static func readKeychainToken(service: String, allowInteraction: Bool) async -> ClaudeKeychainLookup {
+        switch await AIUsageSafeIO.readKeychainItem(service: service, allowInteraction: allowInteraction) {
         case .interactionRequired:
             return .interactionRequired
         case .notFound:

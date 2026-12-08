@@ -4,6 +4,7 @@ import CloudLogins
 import Containers
 import LocalServers
 import PanelKit
+import SessionRestore
 import SwiftUI
 import SystemHealth
 
@@ -21,6 +22,7 @@ struct PanelView: View {
     let cloudLogins: CloudLoginsMonitor
     let keepAwake: KeepAwakeMonitor
     let aiUsage: AIUsageMonitor
+    let sessions: SessionRestoreMonitor
     let loginsSession: PanelSession
     let updater: Updater
     /// Add Logins…: opens Settings → Cloud Logins (Logins tab) with its `+` menu popped open.
@@ -48,6 +50,8 @@ struct PanelView: View {
                 KeepAwakeView(keepAwake: keepAwake)
             } else if aiUsage.isViewShown {
                 AIUsageView(aiUsage: aiUsage, openAIUsageSettings: openAIUsageSettings)
+            } else if sessions.isViewShown {
+                SessionsView(sessions: sessions)
             } else {
                 systemHealthSection(cards: cards)
                 bentoColumns
@@ -116,6 +120,7 @@ struct PanelView: View {
                 VStack(spacing: 8) {
                     KeepAwakeRowView(keepAwake: keepAwake)
                     LoginsControlCard(cloudLogins: cloudLogins)
+                    SessionsControlCard(sessions: sessions)
                 }
             }
             .frame(width: Self.controlsColumnWidth)
@@ -269,5 +274,88 @@ private struct LoginsControlCard: View {
             return tone.color.opacity(isHovered ? 0.36 : 0.22)
         }
         return Color.primary.opacity(isHovered ? (colorScheme == .dark ? 0.16 : 0.14) : (colorScheme == .dark ? 0.10 : 0.08))
+    }
+}
+
+/// Tactile control card for Session Restore: shows live or restorable session counts and opens
+/// `SessionsView`, with an inline **Restore** button whenever saved sessions are ready to restore.
+private struct SessionsControlCard: View {
+    let sessions: SessionRestoreMonitor
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var isHovered = false
+
+    var body: some View {
+        let card = SessionRestoreText.card(
+            snapshot: sessions.snapshot,
+            liveSessionIDs: sessions.liveSessionIDs,
+            directoryExists: SessionRestoreMonitor.directoryExists,
+            isRestoring: sessions.isRestoring)
+
+        VStack(alignment: .leading, spacing: 6) {
+            Button(action: sessions.showView) {
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 8) {
+                        Image(systemName: SessionsCard.symbolName)
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 18, alignment: .center)
+
+                        Text(SessionsCard.title)
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+
+                        Spacer(minLength: 4)
+
+                        Text(card.value)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .layoutPriority(1)
+
+                        Image(systemName: "chevron.right")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(isHovered ? .secondary : .tertiary)
+                    }
+
+                    if let detail = card.detail {
+                        Text(detail)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .pointerStyle(.link)
+            .onHover { isHovered = $0 }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(card.accessibilityLabel)
+            .accessibilityHint("Opens saved agent sessions")
+            .accessibilityAddTraits(.isButton)
+
+            if card.restorableCount > 0 && !sessions.isRestoring {
+                Button(SessionRestoreText.restoreButtonTitle(restorableCount: card.restorableCount)) {
+                    sessions.restoreAll()
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            isHovered ? AnyShapeStyle(.quaternary.opacity(0.85)) : AnyShapeStyle(.quinary.opacity(0.85)),
+            in: RoundedRectangle(cornerRadius: 10))
+        .overlay(
+            RoundedRectangle(cornerRadius: 10)
+                .strokeBorder(
+                    Color.primary.opacity(isHovered ? (colorScheme == .dark ? 0.16 : 0.14) : (colorScheme == .dark ? 0.10 : 0.08)),
+                    lineWidth: 1)
+        )
     }
 }

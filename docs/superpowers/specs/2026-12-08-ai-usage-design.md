@@ -133,10 +133,11 @@ and **Gemini (Antigravity)** accounts, with panel and menu bar attention when a 
   threshold (`>= criticalThresholdPercent` -> red, `>= warningThresholdPercent` -> yellow), ordered
   after Keep Awake.
 - **Second view (`AIUsageView`):** header with Back, "AI Usage", and a manual Refresh button; cards
-  only for signed-in / active accounts (hiding `.notConfigured` accounts), showing provider, label,
-  plan, each window's progress bar, percentage, optional credit detail, and reset countdown
-  (plus a one-click "Allow Keychain Access" action when Claude's or Antigravity's Keychain entry
-  needs approval).
+  for signed-in / active accounts plus any user-added custom accounts (hiding only auto-discovered
+  `.notConfigured` accounts, while custom accounts with no credentials at their configured path
+  show a quiet note), showing provider, label, plan, each window's progress bar, percentage,
+  optional credit detail, and reset countdown (plus a one-click "Allow Keychain Access" action when
+  Claude's or Antigravity's Keychain entry needs approval).
   When zero signed-in accounts are present, shows setup instructions and an **Add Account…** button
   that opens Settings → AI Usage.
 - **Settings (`AIUsageSettingsPane`):** refresh interval (5–60 min, default 10), warning threshold

@@ -11,7 +11,8 @@ struct AIUsageView: View {
     var body: some View {
         let anyEnabled = aiUsage.statuses.contains { $0.config.isEnabled }
         let visible = aiUsage.statuses.filter {
-            $0.config.isEnabled && ($0.lastSnapshot != nil || $0.state != .notConfigured)
+            $0.config.isEnabled
+                && ($0.lastSnapshot != nil || $0.state != .notConfigured || !$0.config.isAutoDiscovered)
         }
         VStack(alignment: .leading, spacing: 10) {
             header
@@ -157,7 +158,13 @@ struct AIUsageView: View {
             return status.lastSnapshot == nil ? ("Checking…", .secondary) : nil
         case .loaded:
             return status.lastSnapshot?.windows.isEmpty == true ? ("No quota windows reported.", .secondary) : nil
-        case .notConfigured, .needsKeychainAccess:
+        case .notConfigured:
+            guard !status.config.isAutoDiscovered else { return nil }
+            if let path = status.config.sourcePath, !path.isEmpty {
+                return ("No credentials found at \(path).", .secondary)
+            }
+            return ("No credentials found.", .secondary)
+        case .needsKeychainAccess:
             return nil
         case .needsSignIn(let message):
             return (message, PanelTone.yellow.color)

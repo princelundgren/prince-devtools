@@ -126,7 +126,7 @@ final class AIUsageMonitor {
             let shouldRefresh = wasPending
                 || self.statuses.contains(where: { $0.config.isEnabled && $0.state == .idle })
             if shouldRefresh && !self.isSleeping {
-                self.refresh(force: false)
+                self.refresh(force: false, excluding: [accountID])
             }
         }
     }
@@ -252,7 +252,11 @@ final class AIUsageMonitor {
         timer = scheduled
     }
 
-    private func refresh(force: Bool, restartIfRefreshing: Bool = false) {
+    private func refresh(
+        force: Bool,
+        restartIfRefreshing: Bool = false,
+        excluding excludedIDs: Set<UUID> = []
+    ) {
         guard !isSleeping else { return }
         if isUnlockingKeychain {
             pendingRefreshAfterUnlock = true
@@ -270,6 +274,7 @@ final class AIUsageMonitor {
         let now = Date()
         let currentByID = Dictionary(statuses.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let eligible = accountsToFetch.filter { account in
+            if excludedIDs.contains(account.id) { return false }
             if force { return true }
             if case .rateLimited(let retryAfter) = currentByID[account.id]?.state,
                let retryAfter, retryAfter > now

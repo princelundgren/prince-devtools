@@ -573,7 +573,7 @@ public struct AntigravityUsageFetcher: Sendable {
 
     static func parseProcArgs2CSRFToken(_ buffer: [UInt8]) -> String? {
         guard buffer.count > MemoryLayout<Int32>.size else { return nil }
-        let argc = buffer.withUnsafeBytes { Int($0.load(as: Int32.self)) }
+        let argc = buffer.withUnsafeBytes { Int($0.loadUnaligned(as: Int32.self)) }
         guard argc > 0 else { return nil }
         var cursor = MemoryLayout<Int32>.size
         let end = buffer.count

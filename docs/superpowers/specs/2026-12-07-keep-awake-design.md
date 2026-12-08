@@ -18,7 +18,7 @@ external display, so long-running work such as coding agents keeps going, and le
 again on a timer, a weekday schedule, a battery floor or Low Power Mode.
 
 The app's design (`2026-11-24-princedevtools-design.md`) covers the shell; this design governs the
-`KeepAwake` core module, its privileged `SMAppService.daemon` helper, its main-panel card and
+`KeepAwake` core module, its privileged `SMAppService.daemon` helper, its main-panel row and
 second view, its Settings pane, its notifications, and its narrow exceptions to the shell's
 no-subprocess and no-notification rules.
 
@@ -35,10 +35,10 @@ they already run, without maintaining a separate app, sudoers drop-in, or pollin
 
 ## Goals
 
-- **Direct card toggle plus second view** (owner, 2026-12-07): the **Keep Awake** card (row 4
-  right in `CardGrid`) toggles On/Off directly on click, with a sibling button to open the Keep
-  Awake second view (timers, countdown, status, and Login Items approval). Never nests a button
-  inside a button.
+- **Direct split toggle plus second view** (owner, 2026-12-07): the **Keep Awake** row
+  (`KeepAwakeRowView`, top of the tools stack in `PanelView`) toggles On/Off directly from its
+  leading circular coffee button, with a sibling disclosure row to open the Keep Awake second view
+  (timers, countdown, status, and Login Items approval). Never nests a button inside a button.
 - **Full feature set** (owner, 2026-12-07):
   - **Auto-off timer:** until turned off (`∞`), `30m`, `1h`, `2h`, `4h`, or until a time of day
     (`DatePicker`), using a row of buttons (never a SwiftUI `Menu`, avoiding macOS 27's popover
@@ -155,10 +155,10 @@ they already run, without maintaining a separate app, sudoers drop-in, or pollin
   `KEEP_AWAKE_SCHEDULE_OFF`, and `KEEP_AWAKE_INFO` alongside Cloud Logins' categories).
   Authorization is requested only when a schedule or auto-off rule could notify.
 - **Panel UI & Settings:**
-  - Row 4 right card in `PanelView`: **Keep Awake** card — main area toggles On/Off directly;
-    sibling trailing button opens `KeepAwakeView` (second view with On/Off switch, status/countdown
-    line, duration buttons `∞`/`30m`/`1h`/`2h`/`4h`/`⏰`, and Login Items approval action when
-    needed).
+  - `KeepAwakeRowView` in `PanelView`: macOS Control Center split module — a circular coffee button
+    on the left toggles On/Off directly, and a sibling disclosure row on the right (with trailing
+    `›`) opens `KeepAwakeView` (second view with On/Off switch, status/countdown line, duration
+    buttons `∞`/`30m`/`1h`/`2h`/`4h`/`⏰`, and Login Items approval action when needed).
   - Right-click status item menu: adds a Keep Awake toggle item (Turn Keep Awake On / Off).
   - `SettingsView`: adds **Keep Awake** under **Tools** (schedule, battery floor, Low Power Mode,
     Stay on after a restart, helper status + Open Login Items).

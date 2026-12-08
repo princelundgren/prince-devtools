@@ -74,7 +74,27 @@ public struct BootFile: Sendable {
         guard fchmod(fd, 0o700) == 0 else {
             throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
         }
-        try Data(session.uuidString.utf8).write(to: file, options: .atomic)
-        try fileManager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+        let tempName = ".keepawake-boot-session.\(UUID().uuidString)"
+        let tempFD = openat(fd, tempName, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0o600)
+        guard tempFD >= 0 else {
+            throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
+        }
+        var written = false
+        defer {
+            close(tempFD)
+            if !written { unlinkat(fd, tempName, 0) }
+        }
+        let bytes = Array(session.uuidString.utf8)
+        let wrote = bytes.withUnsafeBytes { Darwin.write(tempFD, $0.baseAddress, $0.count) }
+        guard wrote == bytes.count else {
+            throw NSError(domain: NSPOSIXErrorDomain, code: wrote < 0 ? Int(errno) : Int(EIO))
+        }
+        guard fsync(tempFD) == 0 else {
+            throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
+        }
+        guard renameat(fd, tempName, fd, "keepawake-boot-session") == 0 else {
+            throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
+        }
+        written = true
     }
 }

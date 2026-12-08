@@ -128,12 +128,12 @@ final class HelperService: @unchecked Sendable {
         return restored
     }
 
-    /// Exits after `idleExitDelay` if by then no connection guards and the flag reads 0;
+    /// Exits after `idleExitDelay` if by then no connection guards the flag;
     /// launchd starts the helper again on the next request.
     private func armIdleExit() {
         pendingIdleExit?.cancel()
         let idleExit = DispatchWorkItem { [self] in
-            guard book.isEmpty, SleepFlagReader.read() == false else { return }
+            guard book.isEmpty else { return }
             helperLog.info("Idle; exiting")
             exit(EXIT_SUCCESS)
         }

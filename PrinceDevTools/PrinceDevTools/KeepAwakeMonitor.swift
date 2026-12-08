@@ -36,6 +36,8 @@ final class KeepAwakeMonitor {
     @ObservationIgnored private var countdownTimer: Timer?
     @ObservationIgnored private var isPanelShown = false
     @ObservationIgnored private var hasRequestedNotificationAuth = false
+    @ObservationIgnored private var preserveChangeFailedOnAdopt = false
+    @ObservationIgnored private var sentKeepAwakeInReadFlag = false
     /// `nil` when `kern.bootsessionuuid` couldn't be read at launch.
     @ObservationIgnored private let bootSession = BootSession.current()
 
@@ -85,12 +87,14 @@ final class KeepAwakeMonitor {
 
     func toggle() {
         changeFailed = false
+        preserveChangeFailedOnAdopt = false
         refreshHelperStatus()
         send(.tapped(KeepAwakePowerMonitor.readings()))
     }
 
     func pick(_ duration: KeepAwakeDuration) {
         changeFailed = false
+        preserveChangeFailedOnAdopt = false
         now = Date()
         refreshHelperStatus()
         send(.picked(duration, KeepAwakePowerMonitor.readings()))
@@ -121,7 +125,7 @@ final class KeepAwakeMonitor {
     func panelOpened() {
         isPanelShown = true
         now = Date()
-        send(.helper(helper.status))
+        refreshHelperStatus()
         readFlag()
         reconcileCountdownTimer()
     }
@@ -163,10 +167,12 @@ final class KeepAwakeMonitor {
         switch actionIdentifier {
         case KeepAwakeNotificationID.turnOnAction:
             changeFailed = false
+            preserveChangeFailedOnAdopt = false
             refreshHelperStatus()
             send(.notificationAction(turnOn: true, KeepAwakePowerMonitor.readings()))
         case KeepAwakeNotificationID.turnOffAction:
             changeFailed = false
+            preserveChangeFailedOnAdopt = false
             refreshHelperStatus()
             send(.notificationAction(turnOn: false, KeepAwakePowerMonitor.readings()))
         case UNNotificationDefaultActionIdentifier:
@@ -214,6 +220,7 @@ final class KeepAwakeMonitor {
         case .openLoginItems:
             helper.openLoginItems()
         case .keepAwake:
+            sentKeepAwakeInReadFlag = true
             helper.send(.keepAwake)
         case .allowSleep:
             helper.send(.allowSleep)
@@ -335,16 +342,27 @@ final class KeepAwakeMonitor {
 
     private func helperReplied(_ call: KeepAwakeHelperCall, ok: Bool) {
         if ok {
-            changeFailed = false
+            if preserveChangeFailedOnAdopt && call == .keepAwake {
+                preserveChangeFailedOnAdopt = false
+            } else {
+                changeFailed = false
+                preserveChangeFailedOnAdopt = false
+            }
         }
         if call == .reguard && !ok {
             keepAwakeLog.error("Couldn't guard the flag again after the helper was interrupted")
             send(.guardLost)
         } else {
-            if !ok { changeFailed = true }
+            if !ok {
+                changeFailed = true
+            }
             send(.helperReplied(ok: ok))
         }
+        sentKeepAwakeInReadFlag = false
         readFlag()
+        if call == .allowSleep && !ok {
+            preserveChangeFailedOnAdopt = sentKeepAwakeInReadFlag
+        }
     }
 
     private func powerSourceChanged() {

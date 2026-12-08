@@ -5,8 +5,8 @@ import KeepAwake
 import PanelKit
 import SystemHealth
 
-/// All messages for the main panel's `MessageArea` and status item, in panel order: System Health
-/// messages first, then Cloud Logins, then Keep Awake (only when action is needed), then AI Usage.
+/// All attention messages for the menu bar status item and its accessibility label, in panel order:
+/// System Health first, then Cloud Logins, then Keep Awake (only when action is needed), then AI Usage.
 @MainActor
 func panelMessages(
     _ monitor: HealthMonitor,
@@ -68,37 +68,36 @@ func panelMessages(
     return health + logins + awake + usage
 }
 
-/// Trailing actions contributed by Cloud Logins and Keep Awake to the main panel's `MessageArea`.
+/// Compact inline notes for `HealthMetricsView` when a System Health alert carries context
+/// not already visible inside the 1×4 metric cells (thermal warnings and top-process culprits).
 @MainActor
-func panelMessageActions(
-    cloudLogins: CloudLoginsMonitor,
-    keepAwake: KeepAwakeMonitor,
-    locale: Locale
-) -> [PanelMessageAction] {
-    var actions = cloudLogins.coordinator.panelMessages(locale: locale).compactMap { message -> PanelMessageAction? in
-        guard let title = message.actionTitle, !message.actionLoginIDs.isEmpty else { return nil }
-        let ids = message.actionLoginIDs
-        return PanelMessageAction(id: message.id, title: title) {
-            cloudLogins.coordinator.logIn(ids)
+func healthStripNotes(_ monitor: HealthMonitor, locale: Locale) -> [String] {
+    var notes: [String] = []
+    for message in monitor.status.messages {
+        if case .thermal = message {
+            notes.append(HealthText.message(message, locale: locale))
+        } else if let culprit = monitor.culprits[message.cause] {
+            notes.append(HealthText.culprit(culprit, locale: locale))
         }
     }
-    if let alert = KeepAwakeText.alert(controller: keepAwake.controller, changeFailed: keepAwake.changeFailed) {
-        switch alert {
-        case .registerHelper:
-            actions.append(PanelMessageAction(id: "keepAwake.registerHelper", title: "Register Helper") {
-                keepAwake.registerHelper()
-            })
-        case .approveHelper:
-            actions.append(PanelMessageAction(id: "keepAwake.approveHelper", title: "Open Login Items…") {
-                keepAwake.openLoginItems()
-            })
-        case .changeFailed:
-            actions.append(PanelMessageAction(id: "keepAwake.changeFailed", title: "Open Login Items…") {
-                keepAwake.openLoginItems()
-            })
-        }
+    return notes
+}
+
+/// Inline helper action for the Keep Awake control card when the privileged helper needs attention.
+@MainActor
+func keepAwakeInlineAction(_ keepAwake: KeepAwakeMonitor) -> (title: String, perform: @MainActor () -> Void)? {
+    guard let alert = KeepAwakeText.alert(
+        controller: keepAwake.controller,
+        changeFailed: keepAwake.changeFailed
+    ) else {
+        return nil
     }
-    return actions
+    switch alert {
+    case .registerHelper:
+        return ("Register Helper", keepAwake.registerHelper)
+    case .approveHelper, .changeFailed:
+        return ("Open Login Items…", keepAwake.openLoginItems)
+    }
 }
 
 func panelTone(_ state: CardState) -> PanelTone {

@@ -4,7 +4,7 @@ import XCTest
 
 final class HealthMetricsAndToolRowTests: XCTestCase {
     @MainActor
-    func testHealthMetricsViewChunksTwoColumnsPerRowAndHandlesEdgeCounts() {
+    func testHealthMetricsViewRendersHorizontalStripAndOptionalNotes() {
         let items = [
             HealthMetricItem(
                 title: "Memory", tone: .green, value: "Green", detail: "Swap 2.6 GB", gauge: nil,
@@ -20,21 +20,23 @@ final class HealthMetricsAndToolRowTests: XCTestCase {
                 accessibilityLabel: "Processes: 645 of 4 000"),
         ]
 
-        let oneHeight = ImageRenderer(content: HealthMetricsView(items: Array(items.prefix(1))).frame(width: 288))
+        let twoHeight = ImageRenderer(content: HealthMetricsView(items: Array(items.prefix(2))).frame(width: 488))
             .nsImage?.size.height ?? 0
-        let twoHeight = ImageRenderer(content: HealthMetricsView(items: Array(items.prefix(2))).frame(width: 288))
+        let threeHeight = ImageRenderer(content: HealthMetricsView(items: Array(items.prefix(3))).frame(width: 488))
             .nsImage?.size.height ?? 0
-        let threeHeight = ImageRenderer(content: HealthMetricsView(items: Array(items.prefix(3))).frame(width: 288))
+        let fourHeight = ImageRenderer(content: HealthMetricsView(items: items).frame(width: 488))
             .nsImage?.size.height ?? 0
-        let fourHeight = ImageRenderer(content: HealthMetricsView(items: items).frame(width: 288))
-            .nsImage?.size.height ?? 0
-        XCTAssertGreaterThan(oneHeight, 0)
-        XCTAssertEqual(twoHeight, oneHeight, accuracy: 1)
-        XCTAssertGreaterThan(threeHeight, twoHeight)
-        XCTAssertGreaterThan(fourHeight, twoHeight)
+        let withNoteHeight = ImageRenderer(
+            content: HealthMetricsView(items: items, notes: ["Top of your processes: node 4.1 GB"]).frame(width: 488)
+        ).nsImage?.size.height ?? 0
+
+        XCTAssertGreaterThan(twoHeight, 0)
+        XCTAssertEqual(threeHeight, twoHeight, accuracy: 1)
+        XCTAssertLessThan(fourHeight, twoHeight * 1.5)
+        XCTAssertGreaterThan(withNoteHeight, fourHeight)
 
         // Empty item count renders cleanly without crashing.
-        _ = ImageRenderer(content: HealthMetricsView(items: []).frame(width: 288)).nsImage
+        _ = ImageRenderer(content: HealthMetricsView(items: []).frame(width: 488)).nsImage
     }
 
     @MainActor
@@ -49,22 +51,22 @@ final class HealthMetricsAndToolRowTests: XCTestCase {
             action: CardAction(accessibilityHint: "Opens the server list", perform: {})
         )
         let yellowRow = ToolRowView(
-            title: "Logins",
-            systemImage: "person.badge.key",
+            title: "AI Usage",
+            systemImage: "gauge.with.dots.needle.67percent",
             tone: .yellow,
-            value: "1 expiring",
-            detail: "user@example.com",
-            accessibilityLabel: "Logins: 1 expiring",
-            action: CardAction(accessibilityHint: "Opens cloud logins", perform: {})
+            value: "85 % max",
+            detail: "Provider · 5h",
+            accessibilityLabel: "AI Usage: 85 % max",
+            action: CardAction(accessibilityHint: "Opens AI usage", perform: {})
         )
         let redRow = ToolRowView(
-            title: "Logins",
-            systemImage: "person.badge.key",
+            title: "AI Usage",
+            systemImage: "gauge.with.dots.needle.67percent",
             tone: .red,
-            value: "1 expired",
-            detail: "user@example.com",
-            accessibilityLabel: "Logins: 1 expired",
-            action: CardAction(accessibilityHint: "Opens cloud logins", perform: {})
+            value: "100 % max",
+            detail: "Provider · Weekly",
+            accessibilityLabel: "AI Usage: 100 % max",
+            action: CardAction(accessibilityHint: "Opens AI usage", perform: {})
         )
 
         XCTAssertFalse(infoRow.isAttention)
@@ -74,8 +76,18 @@ final class HealthMetricsAndToolRowTests: XCTestCase {
         XCTAssertTrue(redRow.isAttention)
         XCTAssertEqual(redRow.badgeSymbol, PanelTone.red.symbolName)
 
-        XCTAssertNotNil(ImageRenderer(content: infoRow.frame(width: 288)).nsImage)
-        XCTAssertNotNil(ImageRenderer(content: yellowRow.frame(width: 288)).nsImage)
-        XCTAssertNotNil(ImageRenderer(content: redRow.frame(width: 288)).nsImage)
+        let grouped = VStack(alignment: .leading, spacing: 6) {
+            PanelSectionHeader("MONITORS")
+            ToolGroupView {
+                infoRow
+                ToolGroupDivider()
+                yellowRow
+                ToolGroupDivider()
+                redRow
+            }
+        }
+        .frame(width: 260)
+
+        XCTAssertNotNil(ImageRenderer(content: grouped).nsImage)
     }
 }

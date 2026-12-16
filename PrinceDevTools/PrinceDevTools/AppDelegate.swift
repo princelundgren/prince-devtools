@@ -34,6 +34,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private let keepAwake: KeepAwakeMonitor
     private let aiUsage: AIUsageMonitor
     private let sessions: SessionRestoreMonitor
+    private let agents: AgentWatcherMonitor
     private let updater: Updater
     private let loginsSession = PanelSession()
     private let loginsPaneRequest = LoginsPaneRequest()
@@ -55,6 +56,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         keepAwake = KeepAwakeMonitor()
         aiUsage = AIUsageMonitor()
         sessions = SessionRestoreMonitor()
+        agents = AgentWatcherMonitor()
         updater = Updater(coordinator: cloudLogins.coordinator, keepAwake: keepAwake)
         super.init()
         cloudLogins.openLoginsView = { [weak self] in self?.showPanelOnLoginsView() }
@@ -76,6 +78,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             cloudLogins: cloudLogins,
             keepAwake: keepAwake,
             aiUsage: aiUsage,
+            agents: agents,
             updater: updater,
             togglePanel: { [weak self] in self?.togglePanel() },
             openSettings: { [weak self] in self?.showSettings() })
@@ -85,6 +88,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         keepAwake.start()
         aiUsage.start()
         sessions.start()
+        agents.start()
         cloudLogins.applicationDidFinishLaunching(
             launchNotification: notification.userInfo?[NSApplication.launchUserNotificationUserInfoKey])
     }
@@ -124,6 +128,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         cloudLogins.killAllProcesses()
         keepAwake.terminate()
         sessions.terminate()
+        agents.terminate()
     }
 
     private func replyToQuit() {
@@ -146,6 +151,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
                 self?.keepAwake.systemDidWake()
                 self?.aiUsage.wake()
                 self?.sessions.wake()
+                self?.agents.wake()
             })
         observer.start()
         systemPowerObserver = observer
@@ -195,6 +201,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             keepAwake: keepAwake,
             aiUsage: aiUsage,
             sessions: sessions,
+            agents: agents,
             loginsSession: loginsSession,
             updater: updater,
             addLogins: { [weak self] in self?.showSettingsOpeningAddMenu() },
@@ -227,6 +234,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         keepAwake.panelOpened()
         aiUsage.panelOpened()
         sessions.panelOpened()
+        agents.panelOpened()
         let maximumHeight = statusItem?.button?.window.flatMap { window in
             window.screen.map { window.frame.minY - $0.visibleFrame.minY - Self.popoverMargin }
         }
@@ -258,6 +266,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         keepAwake.panelClosed()
         aiUsage.panelClosed()
         sessions.panelClosed()
+        agents.panelClosed()
         if loginsSession.close() { cloudLogins.dismissNotificationsBanner() }
     }
 
@@ -286,6 +295,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         cloudLogins.hideView()
         aiUsage.hideView()
         sessions.hideView()
+        agents.hideView()
         keepAwake.showView()
         if !popover.isShown {
             showPanel()
@@ -298,6 +308,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         keepAwake.hideView()
         aiUsage.hideView()
         sessions.hideView()
+        agents.hideView()
         cloudLogins.showView()
     }
 
@@ -340,6 +351,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
                     keepAwake: keepAwake,
                     aiUsage: aiUsage,
                     sessions: sessions,
+                    agents: agents,
                     updater: updater,
                     loginsPaneRequest: loginsPaneRequest))
             // Only the minimum, so the window stays resizable and zoomable above it.

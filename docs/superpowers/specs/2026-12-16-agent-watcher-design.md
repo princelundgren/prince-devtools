@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: building
 verified: 2026-12-16
 governs:
   - PrinceDevToolsCore/Sources/AgentWatcher/**

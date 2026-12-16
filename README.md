@@ -8,7 +8,8 @@ panel, in place of a menu bar app for each job.
 
 **Status:** active development; pre-1.0 releases are on the
 [Releases](https://github.com/princelundgren/prince-devtools/releases) page. Its tools are system
-health, localhost servers, containers, cloud logins, keep awake, AI usage and session restore.
+health, localhost servers, containers, cloud logins, keep awake, AI usage, session restore and
+agent watcher.
 
 ## What it does
 
@@ -40,6 +41,10 @@ health, localhost servers, containers, cloud logins, keep awake, AI usage and se
 - **Session restore**: snapshots running Claude Code, Kiro CLI and Antigravity (`agy`) sessions
   across Orca and Herdr.app without background subprocesses, preserves the last non-empty snapshot
   across restarts, and restores non-running sessions into their own tabs with one click.
+- **Agent watcher**: watches live coding-agent sessions in Herdr.app and standalone Claude Code
+  using filesystem and process-exit events (no hooks, no background polling), tints the menu bar
+  icon yellow when any session is waiting for input or approval, and focuses Herdr sessions in one
+  click.
 - **Cheap to run**: no idle CPU, about one wakeup a minute until the panel is first opened, low
   RAM.
 - **Private**: no telemetry, analytics or crash reporting.

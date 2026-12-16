@@ -222,19 +222,25 @@ final class AgentWatcherMonitor {
     private func reconcileWatchers(for result: AgentWatcherScan) {
         guard started else { return }
 
-        // 1. Desired directory and target-file paths.
+        // 1. Desired directory and target-file paths (falling back to nearest existing ancestor
+        //    up to homeDirectory when a watched directory does not exist yet).
         var desiredPaths: Set<String> = []
         let herdrDir = AgentDiscoverer.herdrTerminalsURL(homeDirectory: source.homeDirectory)
             .deletingLastPathComponent()
             .path
-        desiredPaths.insert(herdrDir)
+        if let watchPath = nearestExistingAncestor(of: herdrDir, stoppingAt: source.homeDirectory) {
+            desiredPaths.insert(watchPath)
+        }
 
         let configDirs = AgentDiscoverer.claudeConfigDirectories(
             settings: settings,
             homeDirectory: source.homeDirectory,
             standardizePath: source.standardizePath)
         for dir in configDirs {
-            desiredPaths.insert(URL(fileURLWithPath: dir).appendingPathComponent("sessions").path)
+            let sessionsDir = URL(fileURLWithPath: dir).appendingPathComponent("sessions").path
+            if let watchPath = nearestExistingAncestor(of: sessionsDir, stoppingAt: source.homeDirectory) {
+                desiredPaths.insert(watchPath)
+            }
         }
         for filePath in result.watchedFilePaths {
             desiredPaths.insert(filePath)
@@ -269,11 +275,34 @@ final class AgentWatcherMonitor {
                 queue: watcherQueue)
             procSource.setEventHandler { [weak self] in
                 Task { @MainActor [weak self] in
+                    if let existing = self?.pidWatchers.removeValue(forKey: pid) {
+                        existing.cancel()
+                    }
                     self?.scheduleDebouncedRescan()
                 }
             }
             procSource.resume()
-            pidWatchers[pid] = procSource
+            if Darwin.kill(pid, 0) != 0, errno == ESRCH {
+                procSource.cancel()
+                scheduleDebouncedRescan()
+            } else {
+                pidWatchers[pid] = procSource
+            }
+        }
+    }
+
+    private func nearestExistingAncestor(of path: String, stoppingAt root: String) -> String? {
+        var url = URL(fileURLWithPath: path)
+        let stopPath = URL(fileURLWithPath: root).standardizedFileURL.path
+        while true {
+            let candidate = url.path
+            if FileManager.default.fileExists(atPath: candidate) {
+                return candidate
+            }
+            if candidate == stopPath || candidate == "/" {
+                return nil
+            }
+            url.deleteLastPathComponent()
         }
     }
 

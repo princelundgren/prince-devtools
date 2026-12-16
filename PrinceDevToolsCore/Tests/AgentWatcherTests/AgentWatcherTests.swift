@@ -416,6 +416,46 @@ struct AgentWatcherTests {
             pathEnv: "",
             isExecutable: { _ in true })
         #expect(invalid == .failure(.invalidAddress))
+
+        let validOverride = AgentFocusPlanner.planFocus(
+            address: "t7",
+            settings: AgentWatcherSettings(herdrAppPathOverride: "~/custom/bin/herdr-app"),
+            homeDirectory: Self.home,
+            pathEnv: "/usr/bin",
+            isExecutable: { $0 == "/Users/example/custom/bin/herdr-app" || $0 == "/Users/example/.local/bin/herdr-app" })
+        #expect(validOverride == .success(AgentFocusAction(
+            executable: "/Users/example/custom/bin/herdr-app",
+            arguments: ["do", "agent.focus", "--terminal", "t7"])))
+
+        let invalidOverride = AgentFocusPlanner.planFocus(
+            address: "t7",
+            settings: AgentWatcherSettings(herdrAppPathOverride: "~/missing/herdr-app"),
+            homeDirectory: Self.home,
+            pathEnv: "/usr/bin",
+            isExecutable: { $0 == "/Users/example/.local/bin/herdr-app" })
+        #expect(invalidOverride == .failure(.missingCLI))
+
+        let pathFallback = AgentFocusPlanner.planFocus(
+            address: "t7",
+            settings: .default,
+            homeDirectory: Self.home,
+            pathEnv: "/opt/custom/bin:/usr/bin",
+            isExecutable: { $0 == "/opt/custom/bin/herdr-app" })
+        #expect(pathFallback == .success(AgentFocusAction(
+            executable: "/opt/custom/bin/herdr-app",
+            arguments: ["do", "agent.focus", "--terminal", "t7"])))
+    }
+
+    @Test("AgentWatcherText.elapsedText formats future, seconds, minutes, hours, and days")
+    func elapsedTextBoundaries() {
+        let now = Date(timeIntervalSince1970: 1_777_000_000)
+        #expect(AgentWatcherText.elapsedText(since: now.addingTimeInterval(30), now: now) == "just now")
+        #expect(AgentWatcherText.elapsedText(since: now.addingTimeInterval(-59), now: now) == "just now")
+        #expect(AgentWatcherText.elapsedText(since: now.addingTimeInterval(-60), now: now) == "1m ago")
+        #expect(AgentWatcherText.elapsedText(since: now.addingTimeInterval(-3599), now: now) == "59m ago")
+        #expect(AgentWatcherText.elapsedText(since: now.addingTimeInterval(-3600), now: now) == "1h ago")
+        #expect(AgentWatcherText.elapsedText(since: now.addingTimeInterval(-86_399), now: now) == "23h ago")
+        #expect(AgentWatcherText.elapsedText(since: now.addingTimeInterval(-86_400), now: now) == "1d ago")
     }
 
     @Test("AgentFocusRunner runs direct executables, captures stderr, and enforces timeout")

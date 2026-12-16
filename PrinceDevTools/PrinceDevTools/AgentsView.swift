@@ -70,6 +70,8 @@ struct AgentsView: View {
 
     private func sessionRow(_ session: AgentSession) -> some View {
         let isHerdr: Bool = if case .herdr = session.source { true } else { false }
+        let hasCWD = !(session.cwd?.isEmpty ?? true)
+        let canPerformPrimary = isHerdr || hasCWD
         let isCopied = agents.copiedSessionID == session.id
 
         return Button {
@@ -119,10 +121,12 @@ struct AgentsView: View {
 
                 Spacer(minLength: 6)
 
-                Text(actionLabel(isHerdr: isHerdr, isCopied: isCopied))
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(isHerdr ? PanelColor.link : .secondary)
-                    .padding(.top, 2)
+                if canPerformPrimary || isCopied {
+                    Text(actionLabel(isHerdr: isHerdr, isCopied: isCopied))
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(isHerdr ? PanelColor.link : .secondary)
+                        .padding(.top, 2)
+                }
             }
             .padding(10)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -132,9 +136,9 @@ struct AgentsView: View {
             .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         }
         .buttonStyle(.plain)
-        .disabled(isHerdr && agents.isFocusing)
+        .disabled((isHerdr && agents.isFocusing) || !canPerformPrimary)
         .accessibilityLabel(accessibilityLabel(for: session))
-        .accessibilityHint(isHerdr ? "Focuses this terminal in Herdr" : "Copies the session folder path")
+        .accessibilityHint(accessibilityHint(isHerdr: isHerdr, canPerformPrimary: canPerformPrimary))
         .contextMenu {
             if isHerdr {
                 Button("Focus in Herdr") {
@@ -162,12 +166,19 @@ struct AgentsView: View {
         let showLocation = !session.locationLabel.isEmpty && session.locationLabel != session.title
         if let cwd = session.cwd, !cwd.isEmpty {
             let shortCWD = abbreviateHome(cwd)
-            if showLocation && session.locationLabel != shortCWD {
+            if showLocation && session.locationLabel != shortCWD
+                && !shortCWD.hasSuffix("/" + session.locationLabel)
+            {
                 return "\(stateLabel) · \(session.locationLabel) · \(shortCWD)"
             }
             return "\(stateLabel) · \(shortCWD)"
         }
         return showLocation ? "\(stateLabel) · \(session.locationLabel)" : stateLabel
+    }
+
+    private func accessibilityHint(isHerdr: Bool, canPerformPrimary: Bool) -> String {
+        guard canPerformPrimary else { return "" }
+        return isHerdr ? "Focuses this terminal in Herdr" : "Copies the session folder path"
     }
 
     private func actionLabel(isHerdr: Bool, isCopied: Bool) -> String {

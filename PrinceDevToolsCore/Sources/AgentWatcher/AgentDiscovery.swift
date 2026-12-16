@@ -338,7 +338,8 @@ public enum AgentDiscoverer {
         // Pass 2: strict 1-to-1 unmatched non-empty standardized cwd match for claude-code Herdr terminals.
         var unmatchedHerdrByCWD: [String: [Int]] = [:]
         for (hIndex, hRecord) in herdr.enumerated() where matchedClaudeByHerdrIndex[hIndex] == nil {
-            guard hRecord.app.lowercased() == "claude-code", !hRecord.standardizedCWD.isEmpty else { continue }
+            let app = hRecord.app.lowercased()
+            guard app == "claude-code" || app == "claude", !hRecord.standardizedCWD.isEmpty else { continue }
             unmatchedHerdrByCWD[hRecord.standardizedCWD, default: []].append(hIndex)
         }
         var unmatchedClaudeByCWD: [String: [Int]] = [:]

@@ -204,8 +204,8 @@ public enum AgentFocusRunner {
         if process.terminationStatus == 0 {
             return .success(())
         }
-        let message = String(data: stderrBox.snapshot(), encoding: .utf8)?
-            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let message = String(decoding: stderrBox.snapshot(), as: UTF8.self)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
         return .failure(.nonZeroExit(process.terminationStatus, message))
     }
 }

@@ -1,3 +1,4 @@
+import AgentWatcher
 import AIUsage
 import AppKit
 import CloudLogins
@@ -23,6 +24,7 @@ struct PanelView: View {
     let keepAwake: KeepAwakeMonitor
     let aiUsage: AIUsageMonitor
     let sessions: SessionRestoreMonitor
+    let agents: AgentWatcherMonitor
     let loginsSession: PanelSession
     let updater: Updater
     /// Add Logins…: opens Settings → Cloud Logins (Logins tab) with its `+` menu popped open.
@@ -52,6 +54,8 @@ struct PanelView: View {
                 AIUsageView(aiUsage: aiUsage, openAIUsageSettings: openAIUsageSettings)
             } else if sessions.isViewShown {
                 SessionsView(sessions: sessions)
+            } else if agents.isViewShown {
+                AgentsView(agents: agents)
             } else {
                 systemHealthSection(cards: cards)
                 bentoColumns
@@ -133,6 +137,8 @@ struct PanelView: View {
                     containerRow
                     ToolGroupDivider()
                     aiUsageRow
+                    ToolGroupDivider()
+                    agentsRow
                 }
             }
             .frame(maxWidth: .infinity)
@@ -176,6 +182,18 @@ struct PanelView: View {
             detail: card.detail,
             accessibilityLabel: card.accessibilityLabel,
             action: CardAction(accessibilityHint: "Opens AI usage", perform: aiUsage.showView))
+    }
+
+    private var agentsRow: some View {
+        let card = AgentWatcherText.card(sessions: agents.sessions)
+        return ToolRowView(
+            title: AgentsCard.title,
+            systemImage: AgentsCard.symbolName,
+            tone: panelTone(card.tone),
+            value: card.value,
+            detail: card.detail,
+            accessibilityLabel: card.accessibilityLabel,
+            action: CardAction(accessibilityHint: "Opens running agents", perform: agents.showView))
     }
 }
 

@@ -2,8 +2,8 @@
 # Installs the pinned XcodeGen release into build/tools/xcodegen and prints its bin directory.
 set -euo pipefail
 
-XCODEGEN_VERSION="2.46.0"
-XCODEGEN_SHA256="4d9e34b62172d645eed6457cac13fc222569974098ef4ee9c3368bedf0196806"
+XCODEGEN_VERSION="2.49.1"
+XCODEGEN_SHA256="85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b"
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 dest="$root/build/tools/xcodegen"

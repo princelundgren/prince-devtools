@@ -6,8 +6,9 @@
 A macOS menu bar app that gathers a developer's everyday status and one-click actions in one
 panel, in place of a menu bar app for each job.
 
-**Status:** being built; there is no release yet. Its tools are system health, localhost
-servers, containers, cloud logins, keep awake, AI usage and session restore.
+**Status:** active development; pre-1.0 releases are on the
+[Releases](https://github.com/princelundgren/prince-devtools/releases) page. Its tools are system
+health, localhost servers, containers, cloud logins, keep awake, AI usage and session restore.
 
 ## What it does
 

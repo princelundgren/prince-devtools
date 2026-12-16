@@ -370,11 +370,10 @@ public enum AgentDiscoverer {
             }
 
             let message: String?
-            if let matchedClaude, matchedClaude.state == .waiting,
-               let waitingFor = matchedClaude.waitingFor,
-               hRecord.state != .waiting || hRecord.message == nil
-            {
-                message = waitingFor
+            if let matchedClaude, matchedClaude.state.urgencyRank < hRecord.state.urgencyRank {
+                message = matchedClaude.state == .waiting ? matchedClaude.waitingFor : nil
+            } else if let matchedClaude, matchedClaude.state == .waiting, hRecord.message == nil {
+                message = matchedClaude.waitingFor
             } else {
                 message = hRecord.message
             }

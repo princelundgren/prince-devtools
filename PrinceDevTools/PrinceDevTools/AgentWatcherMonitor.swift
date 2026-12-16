@@ -273,16 +273,17 @@ final class AgentWatcherMonitor {
                 identifier: pid,
                 eventMask: .exit,
                 queue: watcherQueue)
-            procSource.setEventHandler { [weak self] in
+            procSource.setEventHandler { [weak self, weak procSource] in
                 Task { @MainActor [weak self] in
-                    if let existing = self?.pidWatchers.removeValue(forKey: pid) {
+                    if let self, let existing = self.pidWatchers[pid], existing === procSource {
+                        self.pidWatchers.removeValue(forKey: pid)
                         existing.cancel()
                     }
                     self?.scheduleDebouncedRescan()
                 }
             }
             procSource.resume()
-            if Darwin.kill(pid, 0) != 0, errno == ESRCH {
+            if Darwin.kill(pid, 0) != 0 {
                 procSource.cancel()
                 scheduleDebouncedRescan()
             } else {

@@ -74,7 +74,7 @@ public enum AgentFocusPlanner {
             "/usr/bin/herdr-app",
         ]
         if let pathEnv {
-            for dir in pathEnv.split(separator: ":") where !dir.isEmpty {
+            for dir in pathEnv.split(separator: ":") where dir.hasPrefix("/") {
                 candidates.append(String(dir) + "/herdr-app")
             }
         }

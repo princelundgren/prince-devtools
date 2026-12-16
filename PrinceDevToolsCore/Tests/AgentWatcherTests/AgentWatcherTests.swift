@@ -270,6 +270,35 @@ struct AgentWatcherTests {
         #expect(scan.sessions[0].statusMessage == nil)
     }
 
+    @Test("Claude urgency promotion clears stale Herdr status.msg when waitingFor is absent")
+    func claudePromotionClearsStaleHerdrMessage() {
+        let herdrJSON = """
+        {
+          "terminals": {
+            "t9": {
+              "address": "t9",
+              "state": "live",
+              "status": {"state": "working", "app": "claude-code", "msg": "Running tests"},
+              "foreground": {"pid": 502, "cwd": "/Users/example/api"}
+            }
+          }
+        }
+        """
+        let claudeJSON = """
+        {"pid":502,"cwd":"/Users/example/api","status":"waiting"}
+        """
+        let scan = AgentDiscoverer.scan(
+            source: makeSource(
+                ownPIDs: [502],
+                files: [
+                    Self.herdrPath: Data(herdrJSON.utf8),
+                    "\(Self.defaultClaudeSessions)/502.json": Data(claudeJSON.utf8),
+                ]))
+        #expect(scan.sessions.count == 1)
+        #expect(scan.sessions[0].state == .waiting)
+        #expect(scan.sessions[0].statusMessage == nil)
+    }
+
     @Test("1-to-1 standardized cwd fallback merges, while ambiguous multi-session cwd and empty cwd stay separate")
     func cwdFallbackDeduplication() {
         let herdrJSON = """
@@ -444,6 +473,14 @@ struct AgentWatcherTests {
         #expect(pathFallback == .success(AgentFocusAction(
             executable: "/opt/custom/bin/herdr-app",
             arguments: ["do", "agent.focus", "--terminal", "t7"])))
+
+        let ignoresRelativePath = AgentFocusPlanner.planFocus(
+            address: "t7",
+            settings: .default,
+            homeDirectory: Self.home,
+            pathEnv: ".:bin:/opt/custom/bin",
+            isExecutable: { $0 == "./herdr-app" || $0 == "bin/herdr-app" })
+        #expect(ignoresRelativePath == .failure(.missingCLI))
     }
 
     @Test("AgentWatcherText.elapsedText formats future, seconds, minutes, hours, and days")

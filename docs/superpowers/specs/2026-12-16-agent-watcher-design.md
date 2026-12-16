@@ -19,8 +19,8 @@ menu bar, and focuses waiting Herdr sessions with one click.
 - **Zero hooks and zero background subprocesses:** read authoritative local state directly from
   Herdr's `terminals.json` and Claude Code's per-PID session files (`~/.claude/sessions/<pid>.json`)
   without modifying any agent's hook configuration or spawning background processes.
-- **Zero idle CPU and zero idle wakeups:** react to file changes via kernel vnode directory watching
-  (debounced) plus a fresh scan on panel open and system wake; no background polling timer.
+- **Zero idle CPU and zero idle wakeups:** react to filesystem and process-exit events (debounced)
+  plus a fresh scan on panel open and system wake; no background polling timer.
 - **Calm until you are needed:** the menu bar icon raises yellow attention only when at least one
   live agent session is waiting for input or approval (configurable in Settings), with no macOS
   notifications in v1.
@@ -53,7 +53,7 @@ Before designing a native module, existing macOS coding-agent menu bar monitors 
   2. Most rely on installing agent-specific hooks into CLI configs, and none read Herdr's
      `terminals.json` or cover Herdr-hosted Antigravity (`agy`), Kiro CLI, and Claude Code together.
 - **Native `AgentWatcher` module (chosen):** reuses PrinceDevTools' panel, `SystemHealth` PID
-  enumeration, and kernel vnode directory watching with zero new dependencies.
+  enumeration, and kernel filesystem/process-exit watching with zero new dependencies.
 
 ## Discovery and state classification (subprocess-free)
 
@@ -85,9 +85,10 @@ Extracted fields per Herdr terminal:
 
 ### 2. Standalone Claude Code (`<configDir>/sessions/<pid>.json`)
 
-Scans `~/.claude/sessions/` (plus any extra `CLAUDE_CONFIG_DIR` paths configured in Settings) via
-regular-file safe I/O (`O_NOFOLLOW`, 1 MiB cap), matching files named `<pid>.json` whose `pid` is
-currently alive in `SystemReader.ownPIDs()` (so stale files left after a crash are ignored).
+Scans `~/.claude/sessions/` (plus any extra `CLAUDE_CONFIG_DIR` paths configured in Settings,
+standardized and deduplicated) via regular-file safe I/O (`O_NOFOLLOW`, 1 MiB cap), matching files
+named `<pid>.json` whose `pid` is currently alive in `SystemReader.ownPIDs()` (so stale files left
+after a crash are ignored) and deduplicating parsed Claude probes by `pid`.
 
 | `status` | `AgentState` | Attention |
 | --- | --- | --- |
@@ -107,12 +108,12 @@ Additional rules verified against Claude Code v2.1.119+:
 
 When a live Claude Code session's `pid` matches a live Herdr terminal's `foreground.pid` — or,
 among remaining unmatched records, exactly one Herdr terminal (`status.app == "claude-code"`) and
-exactly one Claude Code session share the same standardized `cwd` — the two records merge into the
-Herdr session so it is listed once:
+exactly one Claude Code session share the same non-empty standardized `cwd` — the two records merge
+into the Herdr session so it is listed once:
 
 - Keeps Herdr's `address` and `labels.where` so one-click Focus works.
-- Uses Claude's `name` when present; uses Claude's `waitingFor` whenever Claude is `.waiting` and
-  Herdr is not `.waiting` (or whenever Herdr's `status.msg` is empty).
+- Uses Claude's `name` when present; uses Claude's non-empty `waitingFor` when Claude is `.waiting`
+  and either Herdr is not `.waiting` or Herdr's `status.msg` is empty.
 - Merges `AgentState` by higher urgency (`.waiting` > `.error` > `.working` > `.done` > `.idle`)
   and `statusUpdatedAt` by taking the more recent timestamp.
 
@@ -122,8 +123,9 @@ Herdr session so it is listed once:
   `~/.local/state/herdr-core/default` and each existing Claude `sessions/` directory along with
   discovered target files (`terminals.json` and active `<pid>.json` files) — or uses
   `FSEventStreamCreate` (`kFSEventStreamCreateFlagFileEvents`) — so both atomic renames and
-  in-place updates trigger a 250 ms debounced rescan, and re-attaches directory watchers on
-  `.rename`/`.delete`. For each live standalone Claude Code PID, it also attaches
+  in-place updates trigger a 250 ms debounced rescan, and re-attaches both directory and
+  target-file watchers on `.rename`/`.delete` (or inode change). For every live PID discovered from
+  `<configDir>/sessions/<pid>.json` (before deduplication), it also attaches
   `DispatchSource.makeProcessSource(identifier: pid, eventMask: .exit)` (reconciled per scan) so
   crashed sessions clear immediately even when `<pid>.json` remains on disk.
 - **No background timer:** when no files change and no watched processes exit, idle CPU and idle
@@ -149,7 +151,7 @@ Herdr session so it is listed once:
   **Agents** (`bubble.left.and.exclamationmark.bubble.right` or `cpu` / `sparkles` SF Symbol):
   - When `waitingCount > 0`: `"N waiting"` with `.warning` tone (yellow), detail naming the first
     waiting session (or `"N working"` alongside).
-  - Else when `errorCount > 0`: `"N error"` with `.warning` tone.
+  - Else when `errorCount > 0`: `"1 error"` / `"N errors"` with `.warning` tone.
   - Else when `workingCount > 0`: `"N working"` with `.info` (calm) tone, detail showing total
     sessions when more than `workingCount` are running.
   - Else when sessions exist (`done` / `idle`): `"N idle"` or `"N running"` with `.info` tone.

@@ -163,7 +163,8 @@ into the Herdr session so it is listed once:
 - **Second view (`AgentsView`):**
   - Header with Back, `"Agents"`, and a manual **Refresh** button.
   - Sessions sorted by urgency: `.waiting` → `.error` → `.working` → `.done` → `.idle`, tie-broken
-    by most recent `statusUpdatedAt` descending, then title ascending.
+    by most recent `statusUpdatedAt` descending, then title ascending, then a stable session ID
+    (Herdr `address` or Claude `pid` / `sessionId`) ascending.
   - Each row shows: colored status dot, session title (or folder basename), agent pill, location
     (`space / tab` for Herdr or shortened folder path), optional status/waiting message, relative
     elapsed time, and a one-click **Focus** (Herdr) or **Copy** (standalone) action.

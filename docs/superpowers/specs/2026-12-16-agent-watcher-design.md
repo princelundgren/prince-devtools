@@ -105,21 +105,29 @@ Additional rules verified against Claude Code v2.1.119+:
 
 ### 3. Deduplication and enrichment
 
-When a live Claude Code session's `pid` matches a live Herdr terminal's `foreground.pid` (or shares
-its exact `cwd` with a Herdr terminal whose `status.app == "claude-code"` when only one matches),
-the two records merge into the Herdr session so it is listed once:
+When a live Claude Code session's `pid` matches a live Herdr terminal's `foreground.pid` — or,
+among remaining unmatched records, exactly one Herdr terminal (`status.app == "claude-code"`) and
+exactly one Claude Code session share the same standardized `cwd` — the two records merge into the
+Herdr session so it is listed once:
 
 - Keeps Herdr's `address` and `labels.where` so one-click Focus works.
-- Uses Claude's `name` when present, and Claude's `waitingFor` when Herdr's `status.msg` is empty.
-- Escalates state to `.waiting` if either source reports `.waiting`.
+- Uses Claude's `name` when present; uses Claude's `waitingFor` whenever Claude is `.waiting` and
+  Herdr is not `.waiting` (or whenever Herdr's `status.msg` is empty).
+- Merges `AgentState` by higher urgency (`.waiting` > `.error` > `.working` > `.done` > `.idle`)
+  and `statusUpdatedAt` by taking the more recent timestamp.
 
 ## Watching and efficiency
 
-- **Event-driven directory watching:** `AgentWatcherMonitor` watches the parent directories
-  (`~/.local/state/herdr-core/default` and each Claude `sessions/` directory that exists) with
-  `DispatchSource.makeFileSystemObjectSource(eventMask: [.write, .rename, .delete])` so atomic
-  file replacements trigger an immediate rescan, debounced by 250 ms.
-- **No background timer:** when no files change, idle CPU and idle wakeups are zero.
+- **Event-driven watching (filesystem + process exit):** `AgentWatcherMonitor` watches
+  `~/.local/state/herdr-core/default` and each existing Claude `sessions/` directory along with
+  discovered target files (`terminals.json` and active `<pid>.json` files) — or uses
+  `FSEventStreamCreate` (`kFSEventStreamCreateFlagFileEvents`) — so both atomic renames and
+  in-place updates trigger a 250 ms debounced rescan, and re-attaches directory watchers on
+  `.rename`/`.delete`. For each live standalone Claude Code PID, it also attaches
+  `DispatchSource.makeProcessSource(identifier: pid, eventMask: .exit)` (reconciled per scan) so
+  crashed sessions clear immediately even when `<pid>.json` remains on disk.
+- **No background timer:** when no files change and no watched processes exit, idle CPU and idle
+  wakeups are zero.
 - **Lifecycle refreshes:** opening the popover or receiving `NSWorkspace.didWakeNotification` runs
   a fresh scan and re-attaches watchers if a previously missing directory now exists.
 
@@ -128,9 +136,9 @@ the two records merge into the Herdr session so it is listed once:
 - **Herdr sessions:** clicking a row invokes `herdr-app` directly by executable path and argument
   list (never through a shell string, 5 s timeout):
   `["do", "agent.focus", "--terminal", address]`
-  after validating `address` matches `^[A-Za-z0-9._-]+$` (non-empty, no leading `-`). Executable
-  resolution checks the optional Settings override, then `~/.local/bin`, `/opt/homebrew/bin`,
-  `/usr/local/bin`, `/usr/bin`, and `PATH`.
+  after validating `address` matches `^[A-Za-z0-9._][A-Za-z0-9._-]*$` (non-empty, no leading `-`).
+  Executable resolution checks the optional Settings override, then `~/.local/bin`,
+  `/opt/homebrew/bin`, `/usr/local/bin`, `/usr/bin`, and `PATH`.
 - **Standalone Claude Code sessions:** clicking a row copies `cwd` to `NSPasteboard` with brief
   `"Copied"` feedback. Context menu actions offer **Copy Folder Path**, **Copy Session ID**, and
   **Show in Finder** (`NSWorkspace.shared.activateFileViewerSelecting`).
@@ -161,6 +169,7 @@ the two records merge into the Herdr session so it is listed once:
 - **Settings (`Settings → Agents`):**
   - Toggle: **Highlight menu bar icon when an agent is waiting** (default `true`).
   - Optional `herdr-app` executable path override (shared with or mirroring `SessionsSettingsPane`).
+  - Optional extra `CLAUDE_CONFIG_DIR` paths (updating the list re-attaches watchers and rescans).
 
 ## Repo docs to update with implementation
 
@@ -175,13 +184,15 @@ When implementing `AgentWatcher`, update in the same PR:
 
 Unit tests in `AgentWatcherTests`:
 
-- Herdr `terminals.json` parsing: all state mappings (`permission`, `blocked`, `waiting`, `error`,
-  `working`, `done`, `idle`), dead/non-live terminals skipped, missing/malformed JSON handled
-  safely, oversized/symlink files rejected.
+- Herdr `terminals.json` parsing: all state mappings (`permission`, `blocked`, `waiting`, `asking`,
+  `needs_input`, `error`, `working`, `done`, `idle`), dead/non-live terminals skipped,
+  missing/malformed JSON handled safely, oversized/symlink files rejected.
 - Claude Code session JSON parsing: `waiting` (with `waitingFor`), `busy`, `shell`, `idle`,
-  missing `status` dropped, `parkedJobId` dropped, dead PID dropped via injected `ownPIDs`.
-- Deduplication and enrichment: matching PID merges into Herdr row, preserves Herdr `address`,
-  enriches `waitingFor` and `name`, escalates `.waiting`.
+  missing `status` dropped, non-empty `parkedJobId` dropped (`""` and `null` kept), dead PID
+  dropped via injected `ownPIDs`.
+- Deduplication and enrichment: matching PID and strict 1-to-1 standardized `cwd` fallback merge
+  into Herdr row (ambiguous multi-session `cwd` stays separate), preserves Herdr `address`,
+  enriches `waitingFor` and `name`, merges state by urgency and `statusUpdatedAt` by recency.
 - Urgency sorting and deterministic tie-breaking.
 - `AgentWatcherText`: card summary/detail/tone for every state combination and menu bar attention
   message gating.

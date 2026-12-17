@@ -14,9 +14,6 @@ final class AgentWatcherMonitor {
 
     private let source: AgentDiscoverySource
     private let defaults: UserDefaults
-    private let watcherQueue = DispatchQueue(
-        label: "com.princelundgren.princedevtools.agentwatcher.fs",
-        qos: .utility)
 
     private var fileWatchers: [String: WatchedVnode] = [:]
     private var pidWatchers: [pid_t: DispatchSourceProcess] = [:]
@@ -272,14 +269,15 @@ final class AgentWatcherMonitor {
             let procSource = DispatchSource.makeProcessSource(
                 identifier: pid,
                 eventMask: .exit,
-                queue: watcherQueue)
+                queue: .main)
             procSource.setEventHandler { [weak self, weak procSource] in
-                Task { @MainActor [weak self] in
-                    if let self, let existing = self.pidWatchers[pid], existing === procSource {
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    if let existing = self.pidWatchers[pid], existing === procSource {
                         self.pidWatchers.removeValue(forKey: pid)
                         existing.cancel()
                     }
-                    self?.scheduleDebouncedRescan()
+                    self.scheduleDebouncedRescan()
                 }
             }
             procSource.resume()
@@ -321,11 +319,10 @@ final class AgentWatcherMonitor {
         let dispatchSource = DispatchSource.makeFileSystemObjectSource(
             fileDescriptor: fd,
             eventMask: [.write, .rename, .delete, .extend, .attrib],
-            queue: watcherQueue)
+            queue: .main)
         dispatchSource.setEventHandler { [weak self, weak dispatchSource] in
-            guard let flags = dispatchSource?.data else { return }
-            Task { @MainActor [weak self] in
-                guard let self else { return }
+            MainActor.assumeIsolated {
+                guard let self, let flags = dispatchSource?.data else { return }
                 if flags.contains(.delete) || flags.contains(.rename),
                    let existing = self.fileWatchers[path],
                    existing.identity == identity

@@ -3,6 +3,7 @@ import AIUsage
 import AppKit
 import CloudLogins
 import Containers
+import GitWork
 import LocalServers
 import PanelKit
 import SessionRestore
@@ -25,12 +26,15 @@ struct PanelView: View {
     let aiUsage: AIUsageMonitor
     let sessions: SessionRestoreMonitor
     let agents: AgentWatcherMonitor
+    let gitWork: GitWorkMonitor
     let loginsSession: PanelSession
     let updater: Updater
     /// Add Logins…: opens Settings → Cloud Logins (Logins tab) with its `+` menu popped open.
     let addLogins: () -> Void
     /// Add Account…: opens Settings → AI Usage directly.
     let openAIUsageSettings: () -> Void
+    /// Add Folders…: opens Settings → Git Work directly.
+    let openGitWorkSettings: () -> Void
     @State private var updateBannerHeight: CGFloat = 0
 
     var body: some View {
@@ -56,6 +60,8 @@ struct PanelView: View {
                 SessionsView(sessions: sessions)
             } else if agents.isViewShown {
                 AgentsView(agents: agents)
+            } else if gitWork.isViewShown {
+                GitWorkView(gitWork: gitWork, openGitWorkSettings: openGitWorkSettings)
             } else {
                 systemHealthSection(cards: cards)
                 bentoColumns
@@ -139,6 +145,8 @@ struct PanelView: View {
                     aiUsageRow
                     ToolGroupDivider()
                     agentsRow
+                    ToolGroupDivider()
+                    gitWorkRow
                 }
             }
             .frame(maxWidth: .infinity)
@@ -194,6 +202,21 @@ struct PanelView: View {
             detail: card.detail,
             accessibilityLabel: card.accessibilityLabel,
             action: CardAction(accessibilityHint: "Opens running agents", perform: agents.showView))
+    }
+
+    private var gitWorkRow: some View {
+        let card = GitWorkText.card(
+            settings: gitWork.settings,
+            scan: gitWork.scan,
+            isScanning: gitWork.isScanning)
+        return ToolRowView(
+            title: GitWorkCard.title,
+            systemImage: GitWorkCard.symbolName,
+            tone: card.isUnknown ? .notKnown : .info,
+            value: card.value,
+            detail: card.detail,
+            accessibilityLabel: card.accessibilityLabel,
+            action: CardAction(accessibilityHint: "Opens Git repositories and worktrees", perform: gitWork.showView))
     }
 }
 

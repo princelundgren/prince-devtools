@@ -35,6 +35,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private let aiUsage: AIUsageMonitor
     private let sessions: SessionRestoreMonitor
     private let agents: AgentWatcherMonitor
+    private let gitWork: GitWorkMonitor
     private let updater: Updater
     private let loginsSession = PanelSession()
     private let loginsPaneRequest = LoginsPaneRequest()
@@ -57,6 +58,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         aiUsage = AIUsageMonitor()
         sessions = SessionRestoreMonitor()
         agents = AgentWatcherMonitor()
+        gitWork = GitWorkMonitor()
         updater = Updater(coordinator: cloudLogins.coordinator, keepAwake: keepAwake)
         super.init()
         cloudLogins.openLoginsView = { [weak self] in self?.showPanelOnLoginsView() }
@@ -129,6 +131,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         keepAwake.terminate()
         sessions.terminate()
         agents.terminate()
+        gitWork.terminate()
     }
 
     private func replyToQuit() {
@@ -202,10 +205,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             aiUsage: aiUsage,
             sessions: sessions,
             agents: agents,
+            gitWork: gitWork,
             loginsSession: loginsSession,
             updater: updater,
             addLogins: { [weak self] in self?.showSettingsOpeningAddMenu() },
-            openAIUsageSettings: { [weak self] in self?.showSettings(on: .aiUsage) })
+            openAIUsageSettings: { [weak self] in self?.showSettings(on: .aiUsage) },
+            openGitWorkSettings: { [weak self] in self?.showSettings(on: .gitWork) })
         let hosting = PanelHostingController(rootView: panel)
         hosting.sizingOptions = .preferredContentSize
         hosting.onCancel = { [weak self] in self?.panelCancelled() }
@@ -235,6 +240,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         aiUsage.panelOpened()
         sessions.panelOpened()
         agents.panelOpened()
+        gitWork.panelOpened()
         let maximumHeight = statusItem?.button?.window.flatMap { window in
             window.screen.map { window.frame.minY - $0.visibleFrame.minY - Self.popoverMargin }
         }
@@ -267,6 +273,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         aiUsage.panelClosed()
         sessions.panelClosed()
         agents.panelClosed()
+        gitWork.panelClosed()
         if loginsSession.close() { cloudLogins.dismissNotificationsBanner() }
     }
 
@@ -296,6 +303,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         aiUsage.hideView()
         sessions.hideView()
         agents.hideView()
+        gitWork.hideView()
         keepAwake.showView()
         if !popover.isShown {
             showPanel()
@@ -309,6 +317,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         aiUsage.hideView()
         sessions.hideView()
         agents.hideView()
+        gitWork.hideView()
         cloudLogins.showView()
     }
 
@@ -352,6 +361,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
                     aiUsage: aiUsage,
                     sessions: sessions,
                     agents: agents,
+                    gitWork: gitWork,
                     updater: updater,
                     loginsPaneRequest: loginsPaneRequest))
             // Only the minimum, so the window stays resizable and zoomable above it.

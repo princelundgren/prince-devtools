@@ -1,6 +1,12 @@
 ---
-status: draft
+status: building
 verified: 2026-12-17
+governs:
+  - PrinceDevToolsCore/Sources/PullRequests/**
+  - PrinceDevToolsCore/Tests/PullRequestsTests/**
+  - PrinceDevTools/PrinceDevTools/PullRequestsMonitor.swift
+  - PrinceDevTools/PrinceDevTools/PullRequestsView.swift
+  - PrinceDevTools/PrinceDevTools/PullRequestsSettingsPane.swift
 ---
 
 # PrinceDevTools: Pull Requests design

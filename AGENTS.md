@@ -9,7 +9,7 @@ Everything in this repository is public: code, docs, commit messages, issues and
 - **Privacy is a product feature.** No telemetry, analytics, crash reporting or SDK that collects
   any of them. The app carries only `com.apple.security.automation.apple-events` (for Cloud
   Logins' custom Terminal commands).
-- **Subprocesses only in `CloudLogins`, `KeepAwakeHelper`, `SessionRestore` (restore only), `AgentWatcher` (focus only), and `GitWork` (panel-open scans and confirmed worktree removal only).** System Health, LocalServers,
+- **Subprocesses only in `CloudLogins`, `KeepAwakeHelper`, `SessionRestore` (restore only), `AgentWatcher` (focus only), `GitWork` (panel-open scans and confirmed worktree removal only), and `PullRequests` (active background/panel-open/manual `gh` polling only).** System Health, LocalServers,
   Containers, AIUsage, SessionRestore's discovery/snapshotting, and AgentWatcher's discovery/watching read the kernel through its APIs, container runtimes through their Docker
   Engine API sockets, and AI quota endpoints over `URLSession` (with read-only credential/SQLite
   reads and `libproc` loopback discovery), and open other apps only through `NSWorkspace`. `CloudLogins` runs the cloud CLIs
@@ -25,7 +25,10 @@ Everything in this repository is public: code, docs, commit messages, issues and
   through a shell string) only on explicit user-initiated focus. `GitWork` invokes `/usr/bin/git`
   directly by executable and argument list (never through a shell string, with `--no-optional-locks`
   on reads and `-c core.fsmonitor=false` on every call) only while the panel is open or on explicit
-  user-confirmed clean linked worktree removal.
+  user-confirmed clean linked worktree removal. `PullRequests` invokes `gh` (`gh api --hostname
+  github.com graphql`) directly by executable and argument list (never through a shell string) for
+  periodic background polling while active (paused on sleep or when inactive/unconfigured) plus
+  debounced panel-open and manual refreshes.
 - **Changes land through a pull request**, with signed commits.
 - **CI runs on the maintainer's self-hosted pool `prince-devtools-macos`**, a fresh macOS VM per
   job with Xcode 27.2 selected, no secrets and no local network. A fork's pull request runs on

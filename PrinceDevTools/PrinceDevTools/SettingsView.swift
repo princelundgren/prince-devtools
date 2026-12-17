@@ -4,7 +4,7 @@ import SystemHealth
 
 /// One pane of the Settings window's sidebar: app-wide panes and one row per tool that has settings.
 enum SettingsPane: String, CaseIterable, Identifiable {
-    case general, about, systemHealth, cloudLogins, keepAwake, aiUsage, sessions, agents, gitWork
+    case general, about, systemHealth, cloudLogins, keepAwake, aiUsage, sessions, agents, gitWork, pullRequests
 
     var id: Self { self }
 
@@ -19,6 +19,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .sessions: "Sessions"
         case .agents: "Agents"
         case .gitWork: "Git Work"
+        case .pullRequests: "Pull Requests"
         }
     }
 
@@ -33,11 +34,12 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .sessions: "rectangle.stack.badge.play"
         case .agents: "bubble.left.and.exclamationmark.bubble.right"
         case .gitWork: "arrow.triangle.branch"
+        case .pullRequests: "arrow.triangle.pull"
         }
     }
 
     static let appPanes: [Self] = [.general, .about]
-    static let toolPanes: [Self] = [.systemHealth, .cloudLogins, .keepAwake, .aiUsage, .sessions, .agents, .gitWork]
+    static let toolPanes: [Self] = [.systemHealth, .cloudLogins, .keepAwake, .aiUsage, .sessions, .agents, .gitWork, .pullRequests]
 }
 
 /// Sub-tabs inside the Cloud Logins settings pane.
@@ -70,6 +72,7 @@ struct SettingsView: View {
     let sessions: SessionRestoreMonitor
     let agents: AgentWatcherMonitor
     let gitWork: GitWorkMonitor
+    let pullRequests: PullRequestsMonitor
     let updater: Updater
     let loginsPaneRequest: LoginsPaneRequest
     @AppStorage(SettingsView.paneKey) private var pane: SettingsPane = .general
@@ -102,6 +105,7 @@ struct SettingsView: View {
             case .sessions: SessionsSettingsPane(sessions: sessions)
             case .agents: AgentsSettingsPane(agents: agents)
             case .gitWork: GitWorkSettingsPane(gitWork: gitWork)
+            case .pullRequests: PullRequestsSettingsPane(pullRequests: pullRequests)
             }
         }
         .frame(minWidth: Self.minimumSize.width, minHeight: Self.minimumSize.height)

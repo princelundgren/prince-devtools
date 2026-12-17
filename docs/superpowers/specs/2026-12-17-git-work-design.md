@@ -1,6 +1,11 @@
 ---
-status: draft
+status: building
 verified: 2026-12-17
+governs:
+  - PrinceDevToolsCore/Sources/GitWork/**
+  - PrinceDevTools/PrinceDevTools/GitWorkMonitor.swift
+  - PrinceDevTools/PrinceDevTools/GitWorkView.swift
+  - PrinceDevTools/PrinceDevTools/GitWorkSettingsPane.swift
 ---
 
 # PrinceDevTools: Git Work design
@@ -178,9 +183,9 @@ other unpushed branches are hidden from the list and summarized in the footer co
   - Enabled **only** on linked worktrees (`!isMain`) whose `status` inspection succeeded
     (`error == nil`) and that are **clean** (`modifiedCount == 0 && untrackedCount == 0`), **not
     bare**, **not locked**, and **not prunable**.
-  - Prompts with an `NSAlert` confirmation showing the worktree path and branch name (or commit OID
-    when detached), noting that the worktree directory (including any gitignored files such as
-    `.env` or build artifacts) will be deleted. If the worktree is in detached HEAD state, the
+  - Prompts with a confirmation dialog (`.confirmationDialog`, keeping the popover open) showing the
+    worktree path and branch name (or commit OID when detached), noting that the worktree directory
+    (including any gitignored files such as `.env` or build artifacts) will be deleted. If the worktree is in detached HEAD state, the
     confirmation explicitly warns that removing the worktree deletes its per-worktree `HEAD` reflog
     as well, leaving any commits not on a branch unreachable (subject to `git gc`); if on a branch
     with unpushed commits, notes that the branch itself is kept in the main repository.

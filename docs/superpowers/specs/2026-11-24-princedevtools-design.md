@@ -1,6 +1,6 @@
 ---
 status: building
-verified: 2026-12-16
+verified: 2026-12-17
 governs:
   - PrinceDevTools/**
   - PrinceDevToolsCore/**
@@ -112,7 +112,9 @@ single app must not become overwhelming (owner).
   `2026-12-08-session-restore-design.md`), `AgentWatcher` (subprocess-free live status monitoring
   of coding-agent sessions in Herdr.app and standalone Claude Code, yellow menu bar attention when
   waiting for input/approval, and user-initiated focus via `herdr-app`, no AppKit; its own design
-  is `2026-12-16-agent-watcher-design.md`). Tests per target.
+  is `2026-12-16-agent-watcher-design.md`), `GitWork` (panel-open-only local Git repository and
+  linked worktree inspection plus confirmed clean linked worktree removal via `/usr/bin/git`, no
+  AppKit; its own design is `2026-12-17-git-work-design.md`). Tests per target.
 - CI, CodeQL, the Claude review workflow, Dependabot and `release.yml` adapted from
   prince-clockin. CI and the release's test job run on the maintainer's self-hosted pool
   `prince-devtools-macos`, a fresh macOS VM per job, as prince-clockin's do (owner,
@@ -213,15 +215,15 @@ single app must not become overwhelming (owner).
     (`SessionsControlCard`) with live/restorable counts, disclosure, and inline **Restore** button
     when saved sessions are not currently running.
   - **Monitors (right column)**: one calm grouped surface (`ToolGroupView`) with hairline dividers
-    and borderless hover rows (`ToolRowView`) for **Servers**, **Containers**, **AI Usage**, and
-    **Agents**.
+    and borderless hover rows (`ToolRowView`) for **Servers**, **Containers**, **AI Usage**,
+    **Agents**, and **Git Work**.
   States use distinct symbols as well as colour (yellow, red, and active accents), with Increase
   Contrast variants, and each element exposes a concise VoiceOver label and hint.
 - **A tool that opens a second view** (Keep Awake, `2026-12-07-keep-awake-design.md`,
   Servers, `2026-11-26-localhost-servers-design.md`, Containers,
   `2026-11-27-containers-design.md`, Logins, `2026-12-06-cloud-logins-design.md`, AI Usage,
-  `2026-12-08-ai-usage-design.md`, Sessions, `2026-12-08-session-restore-design.md`, and Agents,
-  `2026-12-16-agent-watcher-design.md`): a click shows the panel's second view in place of the bento
+  `2026-12-08-ai-usage-design.md`, Sessions, `2026-12-08-session-restore-design.md`, Agents,
+  `2026-12-16-agent-watcher-design.md`, and Git Work, `2026-12-17-git-work-design.md`): a click shows the panel's second view in place of the bento
   grid, under a header with Back and the tool's title. The update banner (when ready) stays, the
   panel keeps its 520 pt width, and it opens on the main page each time (except when a Cloud Logins
   or Keep Awake notification opens it directly on that tool's view).
@@ -388,9 +390,12 @@ Owner's requirement: no idle CPU, few idle wakeups, low RAM, no leaks.
   registered only on user action) runs `/usr/bin/pmset` directly by executable and argument list
   (`-a disablesleep 0|1`), never through a shell string (`2026-12-07-keep-awake-design.md`),
   `SessionRestore` invokes `orca`, `hc`, or `herdr-app` directly by executable and argument list
-  only on explicit user-initiated restore (`2026-12-08-session-restore-design.md`), and
+  only on explicit user-initiated restore (`2026-12-08-session-restore-design.md`),
   `AgentWatcher` invokes `herdr-app` directly by executable and argument list only on explicit
-  user-initiated focus (`2026-12-16-agent-watcher-design.md`). While
+  user-initiated focus (`2026-12-16-agent-watcher-design.md`), and `GitWork` invokes `/usr/bin/git`
+  directly by executable and argument list (never through a shell string, with `--no-optional-locks`
+  on reads and `-c core.fsmonitor=false` on every call) only while the panel is open or on explicit
+  user-confirmed clean linked worktree removal (`2026-12-17-git-work-design.md`). While
   the panel is closed, no polling of other apps and
   no per-process scan except the busy-process one (which the tick runs only while the machine is
   busy enough for a process to be at its clearing share; see "One busy process") and

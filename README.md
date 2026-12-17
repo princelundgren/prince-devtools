@@ -8,8 +8,8 @@ panel, in place of a menu bar app for each job.
 
 **Status:** active development; pre-1.0 releases are on the
 [Releases](https://github.com/princelundgren/prince-devtools/releases) page. Its tools are system
-health, localhost servers, containers, cloud logins, keep awake, AI usage, session restore and
-agent watcher.
+health, localhost servers, containers, cloud logins, keep awake, AI usage, session restore, agent
+watcher and git work.
 
 ## What it does
 
@@ -45,6 +45,10 @@ agent watcher.
   using filesystem and process-exit events (no hooks, no background polling), tints the menu bar
   icon yellow when any session is waiting for input or approval, and focuses Herdr sessions in one
   click.
+- **Git work**: inspects local Git repositories under folders you choose in Settings only while the
+  panel is open (zero background polling, zero network fetches) to surface uncommitted changes,
+  unpushed or no-upstream branches, stashes, and linked worktrees, with one-click Reveal in Finder,
+  copy actions, and confirmed removal of clean linked worktrees.
 - **Cheap to run**: no idle CPU, about one wakeup a minute until the panel is first opened, low
   RAM.
 - **Private**: no telemetry, analytics or crash reporting.

@@ -6,6 +6,7 @@ import Containers
 import GitWork
 import LocalServers
 import PanelKit
+import PullRequests
 import SessionRestore
 import SwiftUI
 import SystemHealth
@@ -27,6 +28,7 @@ struct PanelView: View {
     let sessions: SessionRestoreMonitor
     let agents: AgentWatcherMonitor
     let gitWork: GitWorkMonitor
+    let pullRequests: PullRequestsMonitor
     let loginsSession: PanelSession
     let updater: Updater
     /// Add Logins…: opens Settings → Cloud Logins (Logins tab) with its `+` menu popped open.
@@ -35,6 +37,8 @@ struct PanelView: View {
     let openAIUsageSettings: () -> Void
     /// Add Folders…: opens Settings → Git Work directly.
     let openGitWorkSettings: () -> Void
+    /// Open Settings…: opens Settings → Pull Requests directly.
+    let openPullRequestsSettings: () -> Void
     @State private var updateBannerHeight: CGFloat = 0
 
     var body: some View {
@@ -62,6 +66,10 @@ struct PanelView: View {
                 AgentsView(agents: agents)
             } else if gitWork.isViewShown {
                 GitWorkView(gitWork: gitWork, openGitWorkSettings: openGitWorkSettings)
+            } else if pullRequests.isViewShown {
+                PullRequestsView(
+                    pullRequests: pullRequests,
+                    openPullRequestsSettings: openPullRequestsSettings)
             } else {
                 systemHealthSection(cards: cards)
                 bentoColumns
@@ -147,6 +155,8 @@ struct PanelView: View {
                     agentsRow
                     ToolGroupDivider()
                     gitWorkRow
+                    ToolGroupDivider()
+                    pullRequestsRow
                 }
             }
             .frame(maxWidth: .infinity)
@@ -217,6 +227,21 @@ struct PanelView: View {
             detail: card.detail,
             accessibilityLabel: card.accessibilityLabel,
             action: CardAction(accessibilityHint: "Opens Git repositories and worktrees", perform: gitWork.showView))
+    }
+
+    private var pullRequestsRow: some View {
+        let card = PullRequestsText.card(
+            settings: pullRequests.settings,
+            scan: pullRequests.scan,
+            error: pullRequests.error)
+        return ToolRowView(
+            title: PullRequestsCard.title,
+            systemImage: PullRequestsCard.symbolName,
+            tone: panelTone(card.tone),
+            value: card.value,
+            detail: card.detail,
+            accessibilityLabel: card.accessibilityLabel,
+            action: CardAction(accessibilityHint: "Opens pull requests", perform: pullRequests.showView))
     }
 }
 

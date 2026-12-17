@@ -15,6 +15,7 @@ let package = Package(
         .library(name: "SessionRestore", targets: ["SessionRestore"]),
         .library(name: "AgentWatcher", targets: ["AgentWatcher"]),
         .library(name: "GitWork", targets: ["GitWork"]),
+        .library(name: "PullRequests", targets: ["PullRequests"]),
         .executable(name: "print-keepawake-requirement", targets: ["print-keepawake-requirement"])
     ],
     targets: [
@@ -46,6 +47,9 @@ let package = Package(
         .target(
             name: "GitWork",
             swiftSettings: [.swiftLanguageMode(.v6)]),
+        .target(
+            name: "PullRequests",
+            swiftSettings: [.swiftLanguageMode(.v6)]),
         .executableTarget(
             name: "print-keepawake-requirement",
             dependencies: ["KeepAwake"],
@@ -59,6 +63,7 @@ let package = Package(
         .testTarget(name: "AIUsageTests", dependencies: ["AIUsage", "CCloudLoginsSQLite"]),
         .testTarget(name: "SessionRestoreTests", dependencies: ["SessionRestore", "CCloudLoginsSQLite"]),
         .testTarget(name: "AgentWatcherTests", dependencies: ["AgentWatcher"]),
-        .testTarget(name: "GitWorkTests", dependencies: ["GitWork"])
+        .testTarget(name: "GitWorkTests", dependencies: ["GitWork"]),
+        .testTarget(name: "PullRequestsTests", dependencies: ["PullRequests"])
     ]
 )

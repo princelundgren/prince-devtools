@@ -4,11 +4,12 @@ import CloudLogins
 import Foundation
 import KeepAwake
 import PanelKit
+import PullRequests
 import SystemHealth
 
 /// All attention messages for the menu bar status item and its accessibility label, in panel order:
 /// System Health first, then Cloud Logins, then Keep Awake (only when action is needed), then AI Usage,
-/// then Agent Watcher (when sessions are waiting for input).
+/// then Agent Watcher (when sessions are waiting for input), then Pull Requests.
 @MainActor
 func panelMessages(
     _ monitor: HealthMonitor,
@@ -16,6 +17,7 @@ func panelMessages(
     keepAwake: KeepAwakeMonitor,
     aiUsage: AIUsageMonitor,
     agents: AgentWatcherMonitor,
+    pullRequests: PullRequestsMonitor,
     locale: Locale
 ) -> [PanelMessage] {
     let health = monitor.status.messages.map { message in
@@ -76,7 +78,15 @@ func panelMessages(
             detail: message.detail,
             opensActivityMonitor: false)
     }
-    return health + logins + awake + usage + waitingAgents
+    let prMessages = PullRequestsText.messages(scan: pullRequests.scan, settings: pullRequests.settings).map { message in
+        PanelMessage(
+            id: message.id,
+            tone: panelTone(message.tone),
+            text: message.text,
+            detail: message.detail,
+            opensActivityMonitor: false)
+    }
+    return health + logins + awake + usage + waitingAgents + prMessages
 }
 
 /// Compact inline notes for `HealthMetricsView` when a System Health alert carries context
@@ -160,5 +170,14 @@ func panelTone(_ tone: AgentWatcherTone) -> PanelTone {
     switch tone {
     case .info: .info
     case .yellow: .yellow
+    }
+}
+
+func panelTone(_ tone: PullRequestsTone) -> PanelTone {
+    switch tone {
+    case .notKnown: .notKnown
+    case .info: .info
+    case .yellow: .yellow
+    case .red: .red
     }
 }

@@ -11,10 +11,10 @@ import SessionRestore
 import SwiftUI
 import SystemHealth
 
-/// The menu bar panel: a uniform 520 pt Control Center bento layout (a 1×4 read-only System Health
-/// strip on top, tactile Controls on the left and a calm grouped Monitors list on the right), or
-/// one of the tools' second views in its place, plus an update banner only while a Sparkle update
-/// is ready.
+/// The menu bar panel: a uniform 520 pt Control Center bento layout (tactile Controls on the left
+/// and a calm grouped Monitors list on the right at the top for a short mouse move, with a 1×4
+/// read-only System Health strip at the bottom), or one of the tools' second views in its place,
+/// plus an update banner only while a Sparkle update is ready.
 struct PanelView: View {
     private static let width: CGFloat = 520
     private static let controlsColumnWidth: CGFloat = 216
@@ -71,8 +71,8 @@ struct PanelView: View {
                     pullRequests: pullRequests,
                     openPullRequestsSettings: openPullRequestsSettings)
             } else {
-                systemHealthSection(cards: cards)
                 bentoColumns
+                systemHealthSection(cards: cards)
             }
             if let updateVersion = updater.updateVersion {
                 updateBanner(version: updateVersion)

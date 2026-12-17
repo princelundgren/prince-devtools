@@ -171,13 +171,6 @@ single app must not become overwhelming (owner).
 
 ```
 ┌──────────────────────────────────────────────────────────────┐
-│ SYSTEM                                     Activity Monitor ↗│  when applicable
-│ ┌──────────────┬───────────────┬──────────────┬────────────┐ │
-│ │ Memory       │ CPU           │ Disk         │ Processes  │ │  1×4 recessed strip
-│ │ Green        │ ! 91 %        │ 70 GB free   │ 755/4 000  │ │  (colour only on
-│ │ Swap 8.3 GB  │ node · 98 %   │              │ ▬▬───────  │ │   yellow/red)
-│ └──────────────┴───────────────┴──────────────┴────────────┘ │
-│                                                              │
 │ CONTROLS                    MONITORS                         │
 │ ┌─────────────────────────┐ ┌──────────────────────────────┐ │
 │ │ ☕ Keep Awake      ( ○ )│ │ 🌐 Servers    3 listening  › │ │  Left: tactile
@@ -186,14 +179,26 @@ single app must not become overwhelming (owner).
 │ ┌─────────────────────────┐ ├──────────────────────────────┤ │  Right: 1 grouped
 │ │ !  Logins      1 exp  › │ │ ✨ AI Usage      100 % max › │ │  list (hairlines,
 │ │    user@example.com     │ │    Provider · Weekly         │ │  no per-row boxes)
-│ │    [ Log In ]           │ └──────────────────────────────┘ │
+│ │    [ Log In ]           │ ├──────────────────────────────┤ │
+│ └─────────────────────────┘ │ … Agents / Git / PRs         │ │
+│ ┌─────────────────────────┐ └──────────────────────────────┘ │
+│ │ 🗂 Sessions    6 live › │                                  │
 │ └─────────────────────────┘                                  │
+│                                                              │
+│ SYSTEM                                     Activity Monitor ↗│  when applicable
+│ ┌──────────────┬───────────────┬──────────────┬────────────┐ │
+│ │ Memory       │ CPU           │ Disk         │ Processes  │ │  1×4 recessed strip
+│ │ Green        │ ! 91 %        │ 70 GB free   │ 755/4 000  │ │  at the bottom
+│ │ Swap 8.3 GB  │ node · 98 %   │              │ ▬▬───────  │ │  (colour only on
+│ └──────────────┴───────────────┴──────────────┴────────────┘ │   yellow/red)
 └──────────────────────────────────────────────────────────────┘
 ```
 
-- **Uniform 520 pt bento layout** (owner, 2026-12-08): the first page matches the 520 pt width of
-  the list views so navigating into Servers or Containers never resizes the popover, and uses
-  horizontal space instead of stacking every tool vertically.
+- **Uniform 520 pt bento layout, actions on top** (owner, 2026-12-08; reordered 2026-12-17): the
+  first page matches the 520 pt width of the list views so navigating into a tool's detail view
+  never resizes the popover, and uses horizontal space instead of stacking every tool vertically.
+  **Controls** and **Monitors** sit at the top right under the menu bar arrow for a short mouse
+  move to interactive actions, while the passive 1×4 **System** strip sits at the bottom.
 - **Inline alerts and actions, no duplicate top banner** (owner, 2026-12-08): `panelMessages`
   continues to drive the menu bar attention icon and its accessibility label, while on the first
   page each alert and its quick action live directly on the affected surface — **Activity Monitor ↗**

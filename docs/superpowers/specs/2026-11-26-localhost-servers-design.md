@@ -153,6 +153,10 @@ port floor) and one `lstat` per server (folder gone). No subprocess, no entitlem
 - **Help tag and VoiceOver label** per row: port, process, pid, the full folder with the home
   directory written `~`, the listening addresses (two for a merged IPv4 and IPv6 row), time
   running in words ("10 hours"), and "orphaned" when it applies.
+- **Sanitized display text:** process names and displayed folder names/paths (in rows, help tags,
+  VoiceOver labels and Stop confirmations) pass through the shared `DisplayText.sanitized` helper
+  (replacing control, bidi-control, line-separator and paragraph-separator scalars with U+FFFD and
+  truncating at 1,024 UTF-8 bytes), while `Server.folderPath` stays raw for `lstat` and Finder.
 - **A click on a cell** (owner chose it, 2026-11-27): the port copies `http://localhost:<port>`,
   the name and the pid copy themselves, each showing "Copied" for a moment, and the folder
   shows it in Finder (not when it is gone). The cell under the pointer is highlighted.

@@ -130,4 +130,39 @@ final class HealthTextTests: XCTestCase {
         let result = cards(HealthReadings(), status(disk: .notKnown))
         XCTAssertEqual(result[2].accessibilityLabel, "Disk, Not known yet")
     }
+
+    func testBusyProcessMessageAndCPUCardSanitizeProcessName() {
+        let dirty = "node\n\u{202E}\u{1B}[31m\u{2028}\u{2029}"
+        let clean = "node\u{FFFD}\u{FFFD}\u{FFFD}[31m\u{FFFD}\u{FFFD}"
+
+        XCTAssertEqual(
+            message(.busyProcess(name: dirty, percentOfCore: 97.6, windowMinutes: 5)),
+            "\(clean) has used 98 % of a core for 5 min")
+
+        let readings = HealthReadings(
+            cpu: .full(percent: 12, span: .seconds(300)),
+            busyProcess: BusyProcess(name: dirty, percentOfCore: 98))
+        let card = cards(readings, status(cpu: .red))[1]
+        XCTAssertEqual(card.detail, "\(clean) ·\u{00A0}98\u{00A0}%")
+        XCTAssertEqual(card.accessibilityLabel, "CPU, 12 %, \(clean) at 98 % of a core, red")
+    }
+
+    func testCulpritLinesSanitizeProcessNames() {
+        let dirty = "claude\n\u{202E}\u{1B}[31m"
+        let clean = "claude\u{FFFD}\u{FFFD}\u{FFFD}[31m"
+
+        XCTAssertEqual(culprit(.memory(name: dirty, bytes: 4_400_000_000)), "Top of your processes: \(clean) 4.1 GB")
+        XCTAssertEqual(culprit(.cpu(name: dirty, percentOfCore: 340)), "Top of your processes: \(clean) 340 %")
+        XCTAssertEqual(culprit(.processes(name: dirty, count: 312)), "Top of your processes: \(clean) × 312")
+    }
+
+    func testLongProcessNameIsTruncatedInMessageAndCulprit() {
+        let long = "a" + String(repeating: "é", count: 1_000)
+        let expected = "a" + String(repeating: "é", count: 511)
+
+        XCTAssertEqual(culprit(.cpu(name: long, percentOfCore: 100)), "Top of your processes: \(expected) 100 %")
+        XCTAssertEqual(
+            message(.busyProcess(name: long, percentOfCore: 100, windowMinutes: 1)),
+            "\(expected) has used 100 % of a core for 1 min")
+    }
 }

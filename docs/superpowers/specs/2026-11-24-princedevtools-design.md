@@ -121,7 +121,10 @@ single app must not become overwhelming (owner).
   AppKit; its own design is `2026-12-17-git-work-design.md`), `PullRequests` (GitHub.com open pull
   request tracking via `gh api --hostname github.com graphql`, deduplication, urgency sorting,
   menu bar attention messages, and scheduling/backoff engine, no AppKit; its own design is
-  `2026-12-17-pull-requests-design.md`). Tests per target.
+  `2026-12-17-pull-requests-design.md`), plus the internal `TextSanitizing` target (`DisplayText`,
+  shared by `Containers`, `LocalServers`, and `SystemHealth` without adding cross-tool dependencies).
+  Tests per tool target (`DisplayText` is covered in `ContainersTests`, `LocalServersTests`, and
+  `SystemHealthTests`).
 - CI, CodeQL, Dependabot and `release.yml` adapted from
   prince-clockin. CI and the release's test job run on the maintainer's self-hosted pool
   `prince-devtools-macos`, a fresh macOS VM per job, as prince-clockin's do (owner,
@@ -358,7 +361,9 @@ once per panel opening. Until it is found, the message shows without its culprit
 - **Processes:** the executable name with the most instances ("node × 312").
 - **Ties** go to the first name in sort order, so repeated scans show the same process.
 - **Names** come from the last component of `proc_pidpath`, not `proc_name`, which cuts names at
-  32 characters.
+  32 characters. Every process name rendered in CPU cards, alert messages, VoiceOver labels, and
+  culprit lines passes through `DisplayText.sanitized` (replacing control, bidi-control,
+  line-separator, and paragraph-separator scalars with U+FFFD and capping at 1,024 UTF-8 bytes).
 - **Disk:** no culprit and no button; the message says how much is free. macOS documents no way
   to open Storage settings.
 

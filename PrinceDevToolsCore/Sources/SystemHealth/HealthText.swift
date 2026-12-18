@@ -1,4 +1,5 @@
 import Foundation
+import TextSanitizing
 
 /// One card of the panel, with every string it shows.
 public struct HealthCard: Equatable, Sendable {
@@ -71,7 +72,7 @@ public enum HealthText {
         case .cpu(let percent, let windowMinutes):
             "CPU avg \(windowMinutes) min is \(percentage(percent, locale: locale))"
         case .busyProcess(let name, let percentOfCore, let windowMinutes):
-            "\(name) has used \(percentage(percentOfCore, locale: locale)) of a core for \(windowMinutes) min"
+            "\(DisplayText.sanitized(name)) has used \(percentage(percentOfCore, locale: locale)) of a core for \(windowMinutes) min"
         case .thermal(.serious):
             "Mac is running hot"
         case .thermal(.critical):
@@ -84,11 +85,11 @@ public enum HealthText {
         let prefix = "Top of your processes:"
         switch culprit {
         case .memory(let name, let bytes):
-            return "\(prefix) \(name) \(memorySize(bytes, locale: locale))"
+            return "\(prefix) \(DisplayText.sanitized(name)) \(memorySize(bytes, locale: locale))"
         case .cpu(let name, let percentOfCore):
-            return "\(prefix) \(name) \(percentage(percentOfCore, locale: locale))"
+            return "\(prefix) \(DisplayText.sanitized(name)) \(percentage(percentOfCore, locale: locale))"
         case .processes(let name, let count):
-            return "\(prefix) \(name) × \(integer(count, locale: locale))"
+            return "\(prefix) \(DisplayText.sanitized(name)) × \(integer(count, locale: locale))"
         case .mostlySystem:
             return "Mostly system processes"
         }
@@ -115,11 +116,17 @@ public enum HealthText {
             percent = fullPercent
             minutes = windowMinutes
         }
-        let detail = busyProcess.map {
-            let percent = $0.percentOfCore.formatted(.number.precision(.fractionLength(0)).locale(locale))
-            return "\($0.name) ·\u{00A0}\(percent)\u{00A0}%"
+        let detail: String?
+        let spokenDetail: String?
+        if let busyProcess {
+            let name = DisplayText.sanitized(busyProcess.name)
+            let percent = busyProcess.percentOfCore.formatted(.number.precision(.fractionLength(0)).locale(locale))
+            detail = "\(name) ·\u{00A0}\(percent)\u{00A0}%"
+            spokenDetail = "\(name) at \(percentage(busyProcess.percentOfCore, locale: locale)) of a core"
+        } else {
+            detail = nil
+            spokenDetail = nil
         }
-        let spokenDetail = busyProcess.map { "\($0.name) at \(percentage($0.percentOfCore, locale: locale)) of a core" }
         return HealthCard(title: "CPU", state: state, value: percentage(percent, locale: locale),
                           detail: detail ?? "avg \(minutes) min", spokenDetail: spokenDetail)
     }

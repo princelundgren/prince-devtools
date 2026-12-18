@@ -20,12 +20,12 @@ let package = Package(
     ],
     targets: [
         .target(name: "TextSanitizing", swiftSettings: [.swiftLanguageMode(.v6)]),
-        .target(name: "SystemHealth", swiftSettings: [.swiftLanguageMode(.v6)]),
+        .target(name: "SystemHealth", dependencies: ["TextSanitizing"], swiftSettings: [.swiftLanguageMode(.v6)]),
         .target(
             name: "PanelKit",
             resources: [.process("Resources")],
             swiftSettings: [.swiftLanguageMode(.v6)]),
-        .target(name: "LocalServers", dependencies: ["SystemHealth"], swiftSettings: [.swiftLanguageMode(.v6)]),
+        .target(name: "LocalServers", dependencies: ["SystemHealth", "TextSanitizing"], swiftSettings: [.swiftLanguageMode(.v6)]),
         .target(name: "Containers", dependencies: ["TextSanitizing"], swiftSettings: [.swiftLanguageMode(.v6)]),
         .target(name: "CCloudLoginsSQLite", linkerSettings: [.linkedLibrary("sqlite3")]),
         .target(

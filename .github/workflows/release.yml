@@ -22,12 +22,11 @@ jobs:
 
   release:
     needs: test
-    runs-on: xcode-27
+    runs-on: prince-devtools-macos
     timeout-minutes: 60
     environment: release
     permissions:
       contents: read
-      id-token: write
     defaults:
       run:
         shell: bash
@@ -83,14 +82,10 @@ jobs:
           ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
           ASC_API_KEY_ISSUER_ID: ${{ secrets.ASC_API_KEY_ISSUER_ID }}
           SPARKLE_EDDSA_PRIVATE_KEY: ${{ secrets.SPARKLE_EDDSA_PRIVATE_KEY }}
-          AWS_ROLE_ARN: ${{ secrets.AWS_ROLE_ARN }}
-          UPDATE_BUCKET: ${{ secrets.UPDATE_BUCKET }}
-          AWS_REGION: ${{ vars.AWS_REGION }}
         run: |
           missing=()
           for name in CODESIGN_CERT_BASE64 CODESIGN_CERT_PASSWORD APPLE_TEAM_ID ASC_API_KEY_BASE64 \
-              ASC_API_KEY_ID ASC_API_KEY_ISSUER_ID SPARKLE_EDDSA_PRIVATE_KEY AWS_ROLE_ARN UPDATE_BUCKET \
-              AWS_REGION; do
+              ASC_API_KEY_ID ASC_API_KEY_ISSUER_ID SPARKLE_EDDSA_PRIVATE_KEY; do
             [[ -n "${!name}" ]] || missing+=("$name")
           done
           if (( ${#missing[@]} )); then
@@ -272,6 +267,44 @@ jobs:
             ${{ env.RELEASE_DIR }}/appcast.xml
           if-no-files-found: error
 
+      - name: Delete the signing keychain
+        if: always() && env.SIGNING_KEYCHAIN != ''
+        run: security delete-keychain "$SIGNING_KEYCHAIN"
+
+  # Runs on Ubuntu (which ships the AWS CLI) and isolates AWS OIDC from the macOS build job.
+  upload:
+    needs: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      id-token: write
+    defaults:
+      run:
+        shell: bash
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - name: Check the upload secrets are set
+        env:
+          AWS_ROLE_ARN: ${{ secrets.AWS_ROLE_ARN }}
+          UPDATE_BUCKET: ${{ secrets.UPDATE_BUCKET }}
+          AWS_REGION: ${{ vars.AWS_REGION }}
+        run: |
+          missing=()
+          for name in AWS_ROLE_ARN UPDATE_BUCKET AWS_REGION; do
+            [[ -n "${!name}" ]] || missing+=("$name")
+          done
+          if (( ${#missing[@]} )); then
+            echo "::error::The release environment lacks: ${missing[*]}"
+            exit 1
+          fi
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: release
+
       - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         with:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
@@ -285,6 +318,8 @@ jobs:
         env:
           UPDATE_BUCKET: ${{ secrets.UPDATE_BUCKET }}
         run: |
+          version="${TAG#v}"
+          if [[ "$version" == *-* ]]; then rehearsal="true"; else rehearsal="false"; fi
           put() {
             local key="$1" file="$2" content_type="$3" cache_control="$4"
             shift 4
@@ -303,23 +338,19 @@ jobs:
             echo "::error::Upload of $key still conflicted after 3 retries"
             return 1
           }
-          appcast="$RELEASE_DIR/appcast.xml"
-          if [[ "$REHEARSAL" == "true" ]]; then
+          appcast="release/appcast.xml"
+          if [[ "$rehearsal" == "true" ]]; then
             put princedevtools/rehearsal/appcast.xml "$appcast" application/xml "public, max-age=300"
             exit 0
           fi
-          dmg_name="PrinceDevTools-$VERSION.dmg"
-          put "princedevtools/$dmg_name" "$RELEASE_DIR/$dmg_name" application/x-apple-diskimage \
+          dmg_name="PrinceDevTools-$version.dmg"
+          put "princedevtools/$dmg_name" "release/$dmg_name" application/x-apple-diskimage \
             "public, max-age=31536000, immutable" --if-none-match '*'
           put princedevtools/appcast.xml "$appcast" application/xml "public, max-age=300"
 
-      - name: Delete the signing keychain
-        if: always() && env.SIGNING_KEYCHAIN != ''
-        run: security delete-keychain "$SIGNING_KEYCHAIN"
-
   # Its own job, so it can be re-run alone without rebuilding or re-uploading anything.
   github-release:
-    needs: release
+    needs: upload
     if: ${{ !contains(github.ref_name, '-') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10

@@ -123,7 +123,9 @@ single app must not become overwhelming (owner).
   `prince-devtools-macos`, a fresh macOS VM per job, as prince-clockin's do (owner,
   2026-11-27): GitHub's Free plan runs 5 macOS jobs at a time for an account, and jobs waited up to
   42 minutes for one. A fork's pull request runs on GitHub's `xcode-27`, since the pool refuses
-  its job. The release's other jobs and CodeQL stay on GitHub-hosted runners.
+  its job. The release's macOS archive/sign/notarize job also runs in the pool (owner, 2026-12-17,
+  since GitHub's hosted `xcode-27` pool repeatedly failed to acquire runners); its S3 upload and
+  GitHub release jobs run on `ubuntu-24.04`, and CodeQL stays on GitHub-hosted runners.
 - The Gemini review workflow (`gemini-code-review.yml`) is the caller from
   prince-gemini-pr-review-workflow's README. It runs only when the maintainer adds the
   `gemini-review` label, never gates a merge, and calls the shared workflow at its moving `v1` tag

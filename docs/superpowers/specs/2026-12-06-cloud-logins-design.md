@@ -380,8 +380,9 @@ segmented tab bar switching between three sub-panes (preserving `PrinceClockIn`'
 - Directory `~/Library/Application Support/PrinceDevTools/` is created with mode `0700`. State
   lives at `cloud-logins.json` and is written atomically via a uniquely named temp file in the same
   directory (`cloud-logins.json.<random>.tmp`, `open(..., O_CREAT | O_EXCL | O_WRONLY | O_NOFOLLOW,
-  0600)`, retrying on `EEXIST`) + `rename(2)`; stale `cloud-logins.json.*.tmp` files are removed at
-  load. Set-aside backups get a timestamped unique name the same way. If setting an unreadable or
+  0600)`, retrying on `EEXIST`), flushed with `fcntl(fd, F_FULLFSYNC)` (falling back to `fsync(2)`
+  only when unsupported) before `close(2)` + `rename(2)`; stale `cloud-logins.json.*.tmp` files are
+  removed at load. Set-aside backups get a timestamped unique name the same way. If setting an unreadable or
   unsupported file aside fails, `load()` returns `.unreadableNotSetAside`, the session shows a
   non-dismissible notice, and neither `CloudLoginsStore.save(_:)` nor `Coordinator` overwrites the
   file during that session.
@@ -463,8 +464,9 @@ segmented tab bar switching between three sub-panes (preserving `PrinceClockIn`'
   unapproved; name/session-length edits never approve), and escaping of every `Cc` (except `\n` and
   `\r`) and every `Cf` character (including `U+00AD`, tag characters, BiDi and zero-width ones),
   `WorkingHours` DST/midnight spans, `Store` `0600` atomic save/set-aside (including
-  saving with a leftover temp file present, and keeping an unreadable file untouched without saving
-  over it when set-aside fails), load rejecting a symlink, a non-regular file, another
+  `F_FULLFSYNC` / `fsync` fallback flushing before rename, saving with a leftover temp file present,
+  and keeping an unreadable file untouched without saving over it when set-aside fails), load
+  rejecting a symlink, a non-regular file, another
   user's file and a file over 1 MiB, clamping of out-of-range lengths and timeouts, count caps,
   duplicate-ID removal and dangling preset references, `TickDeadline`, `panelListHeights`,
   yellow-only vs red menu bar attention states, and

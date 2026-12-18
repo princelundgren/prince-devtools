@@ -61,4 +61,51 @@ final class BootFileTests: XCTestCase {
         XCTAssertThrowsError(try bootFile.store(UUID()))
         XCTAssertFalse(FileManager.default.fileExists(atPath: target.appending(path: "keepawake-boot-session").path))
     }
+
+    func testReadRefusesSymlinkDirectory() throws {
+        let target = root.appending(path: "Target", directoryHint: .isDirectory)
+        try BootFile(directory: target).store(UUID())
+        try FileManager.default.createSymbolicLink(at: bootFile.directory, withDestinationURL: target)
+
+        XCTAssertEqual(bootFile.read(), .unreadable)
+    }
+
+    func testReadRefusesSymlinkFile() throws {
+        try FileManager.default.createDirectory(at: bootFile.directory, withIntermediateDirectories: false)
+        let target = root.appending(path: "real-boot-session", directoryHint: .notDirectory)
+        try Data(UUID().uuidString.utf8).write(to: target)
+        try FileManager.default.createSymbolicLink(at: bootFile.file, withDestinationURL: target)
+
+        XCTAssertEqual(bootFile.read(), .unreadable)
+    }
+
+    func testReadRefusesDirectoryInFilePlace() throws {
+        try FileManager.default.createDirectory(at: bootFile.directory, withIntermediateDirectories: false)
+        try FileManager.default.createDirectory(at: bootFile.file, withIntermediateDirectories: false)
+
+        XCTAssertEqual(bootFile.read(), .unreadable)
+    }
+
+    func testReadRefusesFileOver128Bytes() throws {
+        try FileManager.default.createDirectory(at: bootFile.directory, withIntermediateDirectories: false)
+        let uuidText = UUID().uuidString
+        let padded = uuidText + String(repeating: "\n", count: 129 - uuidText.utf8.count)
+        let data = Data(padded.utf8)
+        XCTAssertEqual(data.count, 129)
+        try data.write(to: bootFile.file)
+
+        XCTAssertEqual(bootFile.read(), .unreadable)
+    }
+
+    func testReadAccepts128ByteFile() throws {
+        try FileManager.default.createDirectory(at: bootFile.directory, withIntermediateDirectories: false)
+        let session = UUID()
+        let uuidText = session.uuidString
+        let padded = uuidText + String(repeating: "\n", count: 128 - uuidText.utf8.count)
+        let data = Data(padded.utf8)
+        XCTAssertEqual(data.count, 128)
+        try data.write(to: bootFile.file)
+
+        XCTAssertEqual(bootFile.read(), .session(session))
+    }
 }

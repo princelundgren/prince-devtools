@@ -116,8 +116,8 @@ public enum KeepAwakeText {
         if let reason = controller.state.lastOffReason, let text = offReasonStatus(reason) {
             return text
         }
-        if let startTime = nextScheduledStartText(controller: controller, now: now, calendar: calendar, locale: locale) {
-            return "Auto-on at \(startTime)"
+        if let startWhen = nextScheduledStartText(controller: controller, now: now, calendar: calendar, locale: locale) {
+            return "Auto-on \(startWhen)"
         }
         return "Off"
     }
@@ -250,8 +250,8 @@ public enum KeepAwakeText {
             case .user, .timer, .schedule, .staleAfterBoot: break
             }
         }
-        if let startTime = nextScheduledStartText(controller: controller, now: now, calendar: calendar, locale: locale) {
-            return "On at \(startTime)"
+        if let startWhen = nextScheduledStartText(controller: controller, now: now, calendar: calendar, locale: locale) {
+            return "On \(startWhen)"
         }
         return nil
     }
@@ -285,12 +285,36 @@ public enum KeepAwakeText {
               let next = window.nextBoundary(after: now, calendar: calendar),
               next.kind == .start
         else { return nil }
-        return formatTime(next.date, locale: locale, calendar: calendar)
+        let time = formatTime(next.date, locale: locale, calendar: calendar)
+        if isWithinOneDay(next.date, of: now, calendar: calendar) {
+            return "at \(time)"
+        }
+        let weekday = formatWeekday(next.date, locale: locale, calendar: calendar)
+        return "\(weekday) at \(time)"
+    }
+
+    private static func isWithinOneDay(_ date: Date, of now: Date, calendar: Calendar) -> Bool {
+        guard let oneDayLater = calendar.date(byAdding: .day, value: 1, to: now) else { return false }
+        return calendar.compare(date, to: oneDayLater, toGranularity: .minute) == .orderedAscending
     }
 
     private static func formatTime(_ date: Date, locale: Locale, calendar: Calendar) -> String {
-        var style = Date.FormatStyle(date: .omitted, time: .shortened, locale: locale, calendar: calendar)
-        style.timeZone = calendar.timeZone
-        return date.formatted(style)
+        date.formatted(
+            Date.FormatStyle(
+                date: .omitted,
+                time: .shortened,
+                locale: locale,
+                calendar: calendar,
+                timeZone: calendar.timeZone))
+    }
+
+    private static func formatWeekday(_ date: Date, locale: Locale, calendar: Calendar) -> String {
+        date.formatted(
+            Date.FormatStyle(
+                locale: locale,
+                calendar: calendar,
+                timeZone: calendar.timeZone,
+                capitalizationContext: .middleOfSentence)
+            .weekday(.abbreviated))
     }
 }

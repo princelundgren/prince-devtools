@@ -24,6 +24,7 @@ struct AboutPane: View {
                     }
                     Spacer()
                     Button("Check for Updates…") { updater.checkForUpdates() }
+                        .disabled(!updater.canCheckForUpdates)
                 }
             }
         }

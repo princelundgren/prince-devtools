@@ -1,4 +1,5 @@
 import CloudLogins
+import Foundation
 import Observation
 import Sparkle
 
@@ -13,10 +14,13 @@ final class Updater: NSObject {
     private(set) var updateVersion: String?
     /// Whether an installed update's relaunch is postponed until the running login batch ends.
     private(set) var isRelaunchPostponed = false
+    /// Whether Sparkle can start an update check or bring a waiting update into focus right now.
+    private(set) var canCheckForUpdates = false
 
     @ObservationIgnored private let coordinator: Coordinator
     @ObservationIgnored private let keepAwake: KeepAwakeMonitor
     @ObservationIgnored private var controller: SPUStandardUpdaterController?
+    @ObservationIgnored private var canCheckObservation: NSKeyValueObservation?
     /// Sparkle's go-ahead for a relaunch held back while a batch runs or Keep Awake is on.
     @ObservationIgnored private var postponedRelaunch: (() -> Void)?
     /// Waits for active work to end to invoke `postponedRelaunch`; at most one at a time.
@@ -26,7 +30,17 @@ final class Updater: NSObject {
         self.coordinator = coordinator
         self.keepAwake = keepAwake
         super.init()
-        controller = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: self, userDriverDelegate: self)
+        let controller = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: self, userDriverDelegate: self)
+        self.controller = controller
+        canCheckObservation = controller.updater.observe(\.canCheckForUpdates, options: [.initial, .new]) { [weak self] updater, change in
+            let canCheck = change.newValue
+            MainActor.assumeIsolated {
+                let next = canCheck ?? updater.canCheckForUpdates
+                if let self, self.canCheckForUpdates != next {
+                    self.canCheckForUpdates = next
+                }
+            }
+        }
     }
 
     /// Shows Sparkle's window: the update found, "no update", or the feed's error. For an update

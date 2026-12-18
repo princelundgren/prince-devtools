@@ -3,8 +3,8 @@ import Foundation
 import KeepAwake
 import UserNotifications
 
-/// Posts Cloud Logins notifications and registers shared notification categories for Cloud Logins
-/// and Keep Awake. Each Cloud Logins notification carries the ids of its logins so notification
+/// Posts Cloud Logins and Keep Awake notifications and registers their shared notification
+/// categories. Each Cloud Logins notification carries the ids of its logins so notification
 /// actions act on them.
 struct SystemNotifier: Notifying {
     /// The `userInfo` key holding the notification's login ids, as strings.
@@ -39,23 +39,28 @@ struct SystemNotifier: Notifying {
         _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
     }
 
+    static func postKeepAwakeNotice(_ notice: Notice) async {
+        let model = KeepAwakeText.notificationContent(for: notice)
+        await post(title: model.title, body: model.body, category: model.categoryIdentifier)
+    }
+
     func postExpiryNotification(logins: [Login]) async {
         let content = expiryNotificationContent(logins, now: Date(), locale: .current)
-        await post(title: content.title, body: content.body, category: Self.expiringCategory, ids: content.ids)
+        await Self.post(title: content.title, body: content.body, category: Self.expiringCategory, ids: content.ids)
     }
 
     func postCustomDone(login: Login) async {
         let content = customDoneContent(login)
-        await post(title: content.title, body: content.body, category: Self.customDoneCategory, ids: [login.id])
+        await Self.post(title: content.title, body: content.body, category: Self.customDoneCategory, ids: [login.id])
     }
 
     func postApprovalNeeded(login: Login) async {
         let content = customApprovalContent(login)
-        await post(title: content.title, body: content.body, category: Self.approvalNeededCategory, ids: [login.id])
+        await Self.post(title: content.title, body: content.body, category: Self.approvalNeededCategory, ids: [login.id])
     }
 
     func postSaveFailed(reason: String) async {
-        await post(
+        await Self.post(
             title: "Your changes couldn't be saved",
             body: "\(reason)\nThey'll be lost when PrinceDevTools quits.",
             category: Self.saveFailedCategory, ids: [])
@@ -63,13 +68,15 @@ struct SystemNotifier: Notifying {
 
     /// A notification that can't be posted, such as when permission is denied, is dropped: the
     /// menu bar still shows the state.
-    private func post(title: String, body: String, category: String, ids: [UUID]) async {
+    private static func post(title: String, body: String, category: String, ids: [UUID]? = nil) async {
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
         content.sound = .default
         content.categoryIdentifier = category
-        content.userInfo = [Self.loginIDsKey: ids.map(\.uuidString)]
+        if let ids {
+            content.userInfo = [loginIDsKey: ids.map(\.uuidString)]
+        }
         let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
         try? await UNUserNotificationCenter.current().add(request)
     }

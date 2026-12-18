@@ -80,8 +80,8 @@ any pull request in your browser with one click.
 - Environment sets `GH_PROMPT_DISABLED=1`, `NO_COLOR=1`, and `LC_ALL=C` so `gh` never blocks on
   interactive prompts or emits ANSI escape sequences.
 - Uses asynchronous stdout/stderr pipe draining (`DispatchGroup` + `readToEnd()` on a background
-  queue, matching `GitWork`'s `LiveGitCommandRunner`), a 15 s per-invocation timeout, and
-  `Task` cancellation propagation (terminating the child `gh` process on cancel or app quit).
+  queue), a 15 s per-invocation timeout, and `Task` cancellation propagation (terminating the child
+  `gh` process on cancel or app quit).
 
 ### Combined GraphQL query
 

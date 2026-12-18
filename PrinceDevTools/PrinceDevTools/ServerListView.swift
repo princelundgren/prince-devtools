@@ -214,11 +214,14 @@ private struct ServerRow: View {
         .padding(.vertical, 2)
         .padding(.horizontal, ListInset.row)
         .contentShape(Rectangle())
-        .help(text.description)
         .onHover { isHovered = $0 }
         .contextMenu { actions }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(text.description)
+        // Keep row help after .contain so it does not override child ActionCell hints,
+        // and clear the row's own hint so VoiceOver doesn't repeat text.description.
+        .help(text.description)
+        .accessibilityHint("")
     }
 
     /// Hidden rather than left out in a healthy row, so every row keeps the column's width.

@@ -90,7 +90,7 @@ struct ListHeader: View {
 }
 
 /// A table cell that does something when clicked: highlighted under the pointer, its help tag as
-/// its VoiceOver label, and "Copied" in its place for a moment after a copy.
+/// its VoiceOver hint, and "Copied" in its place for a moment after a copy.
 struct ActionCell<Label: View>: View {
     private static var confirmationTime: Duration { .seconds(1.2) }
 
@@ -112,7 +112,9 @@ struct ActionCell<Label: View>: View {
             }
         } label: {
             ZStack(alignment: .leading) {
-                label.opacity(isConfirming ? 0 : 1)
+                label
+                    .opacity(isConfirming ? 0 : 1)
+                    .accessibilityHidden(isConfirming)
                 if isConfirming {
                     Text("Copied").foregroundStyle(.secondary).lineLimit(1)
                 }
@@ -120,8 +122,7 @@ struct ActionCell<Label: View>: View {
         }
         .buttonStyle(HighlightButtonStyle())
         .disabled(!isEnabled)
-        .help(help)
-        .accessibilityLabel(help)
+        .help(isEnabled ? help : "")
         .task(id: copies) {
             guard isConfirming, (try? await Task.sleep(for: Self.confirmationTime)) != nil else { return }
             isConfirming = false

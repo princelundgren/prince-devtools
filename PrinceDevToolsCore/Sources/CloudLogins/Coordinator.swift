@@ -112,8 +112,9 @@ public final class Coordinator {
     public private(set) var model: LoginsModel
     /// The time of the last tick or refresh.
     public private(set) var now: Date
-    /// Where an unreadable or unsupported `cloud-logins.json` was set aside at load.
-    public private(set) var loadNotice: URL?
+    /// Notice when an unreadable or unsupported `cloud-logins.json` was set aside (or couldn't be
+    /// set aside) at load.
+    public private(set) var loadNotice: LoadNotice?
     /// Running batch progress, or `nil` when idle.
     public private(set) var batch: BatchProgress?
     /// The login currently running or paused in the queue.
@@ -182,6 +183,7 @@ public final class Coordinator {
             runningID: running,
             queuedIDs: queued,
             saveFailure: saveFailure,
+            loadNotice: loadNotice,
             locale: locale)
     }
 
@@ -277,6 +279,7 @@ public final class Coordinator {
     }
 
     @ObservationIgnored private var savedState: CloudLoginsState
+    @ObservationIgnored private let preservesUnreadableFile: Bool
     @ObservationIgnored private var awsStates: [UUID: AWSCacheState] = [:]
     @ObservationIgnored private var checkedPhaseByExpiry: [UUID: CheckedPhase] = [:]
     private var runningDatabricksID: UUID?
@@ -309,13 +312,21 @@ public final class Coordinator {
         clock: @escaping () -> Date = Date.init
     ) {
         var state = CloudLoginsState()
+        var preservesUnreadableFile = false
         switch store.load() {
-        case .loaded(let loaded): state = loaded
-        case .empty: break
-        case .setAside(let backup): loadNotice = backup
+        case .loaded(let loaded):
+            state = loaded
+        case .empty:
+            break
+        case .setAside(let backup):
+            loadNotice = .setAside(backup: backup)
+        case .unreadableNotSetAside(let file):
+            loadNotice = .notSetAside(file: file)
+            preservesUnreadableFile = true
         }
         model = LoginsModel(state: state)
         savedState = state
+        self.preservesUnreadableFile = preservesUnreadableFile
         now = clock()
         self.store = store
         self.queue = queue
@@ -499,7 +510,9 @@ public final class Coordinator {
     }
 
     public func dismissLoadNotice() {
-        loadNotice = nil
+        if case .setAside = loadNotice {
+            loadNotice = nil
+        }
     }
 
     /// Marks the next `refresh()`/`tick()` as the first check after system wake.
@@ -962,6 +975,7 @@ public final class Coordinator {
     }
 
     private func save() {
+        guard !preservesUnreadableFile else { return }
         do {
             try store.save(model.state)
             savedState = model.state

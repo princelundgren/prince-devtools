@@ -295,6 +295,10 @@ Session lengths use one list everywhere: 8 hours, 12 hours, 1 day, 3 days, 7 day
     queue, joining any running batch; hides when `N == 0`). Trailing action buttons in `MessageArea`
     use `ViewThatFits` (side-by-side when they fit, stacked vertically when **Open Activity
     Monitor** and **Log In to N Due** both appear at 320 pt).
+  - When `cloud-logins.json` was unreadable or unsupported at launch and couldn't be set aside:
+    `"Couldn't read cloud logins"` (detail `"Couldn't set the file aside; changes won't be saved in
+    this session."`, `PanelTone.red`), driving the red menu bar attention icon (`StatusItemController`)
+    and `LoginsControlCard`'s red error subtitle, with the full non-dismissible banner in `LoginsView`.
   - When saving `cloud-logins.json` fails (shown after the due summary): `"Couldn't save cloud
     logins"` (detail `"Changes will be lost when PrinceDevTools quits."`, `PanelTone.red`), so
     clicking the red menu bar icon immediately explains why it is red.
@@ -332,7 +336,8 @@ cards), capped to the screen's `visibleFrame` height via `panelListHeights`, wit
 disabled with a reason tooltip while a check or CLI login is running):
 
 1. **Banners** (at most two, highest priority first — a third waits until one clears): State set
-   aside (Show in Finder… / Dismiss), Save failed (Try Again), Notifications off (Open System
+   aside (Show in Finder… / Dismiss) or State not set aside (Show in Finder…, non-dismissible while
+   saving is paused for the session), Save failed (Try Again), Notifications off (Open System
    Settings…).
 2. **Batch card** while a batch runs: current login, progress (`"1 of 2"`), next login or custom
    **Done** prompt, failure count, and **Cancel All**.
@@ -376,7 +381,10 @@ segmented tab bar switching between three sub-panes (preserving `PrinceClockIn`'
   lives at `cloud-logins.json` and is written atomically via a uniquely named temp file in the same
   directory (`cloud-logins.json.<random>.tmp`, `open(..., O_CREAT | O_EXCL | O_WRONLY | O_NOFOLLOW,
   0600)`, retrying on `EEXIST`) + `rename(2)`; stale `cloud-logins.json.*.tmp` files are removed at
-  load. Set-aside backups get a timestamped unique name the same way.
+  load. Set-aside backups get a timestamped unique name the same way. If setting an unreadable or
+  unsupported file aside fails, `load()` returns `.unreadableNotSetAside`, the session shows a
+  non-dismissible notice, and neither `CloudLoginsStore.save(_:)` nor `Coordinator` overwrites the
+  file during that session.
 - Loading opens the file once with `O_RDONLY | O_NOFOLLOW | O_NONBLOCK`, verifies via
   `fstat` (`S_ISREG`, `st_uid == getuid()`, `st_size <= 1 MiB`), clamps `sessionLength`
   (`1 min–1 year`), `warningLeadTime` (`1 min–24 h`, default 30 min) and `loginTimeout`
@@ -455,7 +463,8 @@ segmented tab bar switching between three sub-panes (preserving `PrinceClockIn`'
   unapproved; name/session-length edits never approve), and escaping of every `Cc` (except `\n` and
   `\r`) and every `Cf` character (including `U+00AD`, tag characters, BiDi and zero-width ones),
   `WorkingHours` DST/midnight spans, `Store` `0600` atomic save/set-aside (including
-  saving with a leftover temp file present), load rejecting a symlink, a non-regular file, another
+  saving with a leftover temp file present, and keeping an unreadable file untouched without saving
+  over it when set-aside fails), load rejecting a symlink, a non-regular file, another
   user's file and a file over 1 MiB, clamping of out-of-range lengths and timeouts, count caps,
   duplicate-ID removal and dangling preset references, `TickDeadline`, `panelListHeights`,
   yellow-only vs red menu bar attention states, and

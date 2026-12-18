@@ -180,7 +180,12 @@ struct LoginsView: View {
     private func perform(_ action: BannerAction, on banner: Banner) {
         switch action {
         case .showInFinder:
-            if case .stateSetAside(let backup) = banner { NSWorkspace.shared.activateFileViewerSelecting([backup]) }
+            switch banner {
+            case .stateSetAside(let url), .stateNotSetAside(let url):
+                NSWorkspace.shared.activateFileViewerSelecting([url])
+            case .saveFailed, .notificationsOff:
+                break
+            }
         case .dismiss: coordinator.dismissLoadNotice()
         case .tryAgain: coordinator.retrySave()
         case .openNotificationSettings: NSWorkspace.shared.open(LoginsLinks.notificationSettings)

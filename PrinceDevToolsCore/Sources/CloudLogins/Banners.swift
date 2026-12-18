@@ -1,9 +1,21 @@
 import Foundation
 
+/// Why `cloud-logins.json` loaded empty at launch.
+public enum LoadNotice: Hashable, Sendable {
+    /// The unreadable or unsupported file was moved aside to `backup`.
+    case setAside(backup: URL)
+    /// The unreadable or unsupported file at `file` could not be moved aside; saving is disabled
+    /// for this session so it is not overwritten.
+    case notSetAside(file: URL)
+}
+
 /// A banner at the top of the Logins view, highest priority first in declaration order.
 public enum Banner: Hashable, Sendable {
     /// The state file was unreadable or from a newer version, so it was set aside as `backup`.
     case stateSetAside(backup: URL)
+    /// The state file was unreadable or from a newer version and couldn't be set aside, so it
+    /// remains untouched at `file` and changes aren't saved in this session.
+    case stateNotSetAside(file: URL)
     case saveFailed(reason: String)
     case notificationsOff
 
@@ -13,6 +25,12 @@ public enum Banner: Hashable, Sendable {
         case .stateSetAside:
             ["PrinceDevTools couldn't use its saved cloud logins (the file was unreadable or from a newer version), "
                 + "so it started empty. The old file was kept."]
+        case .stateNotSetAside:
+            [
+                "PrinceDevTools couldn't use its saved cloud logins (the file was unreadable or from a newer version) "
+                    + "and couldn't set the file aside, so it started empty.",
+                "Changes won't be saved in this session so the file isn't overwritten.",
+            ]
         case .saveFailed(let reason):
             ["Your changes couldn't be saved", reason, "They'll be lost when PrinceDevTools quits."]
         case .notificationsOff:
@@ -24,6 +42,7 @@ public enum Banner: Hashable, Sendable {
     public var actions: [BannerAction] {
         switch self {
         case .stateSetAside: [.showInFinder, .dismiss]
+        case .stateNotSetAside: [.showInFinder]
         case .saveFailed: [.tryAgain]
         case .notificationsOff: [.openNotificationSettings]
         }
@@ -32,7 +51,7 @@ public enum Banner: Hashable, Sendable {
 
 /// A banner's button.
 public enum BannerAction: Hashable, Sendable {
-    /// Shows the set-aside state file in Finder.
+    /// Shows the set-aside or untouched unreadable state file in Finder.
     case showInFinder
     /// Hides the State set aside banner until the next launch.
     case dismiss
@@ -102,18 +121,22 @@ public func notificationsBannerStaysDismissed(_ isDismissed: Bool, notifications
     isDismissed && notificationsAreOff
 }
 
-/// The Logins view's banners, highest first: at most two, so a third waits until one clears. State
-/// set aside shows while `setAsideFile` is set, Save failed while `saveFailure` is, and
-/// Notifications off while notifications are off, until the user has seen it once
-/// (`isNotificationsBannerDismissed`).
+/// The Logins view's banners, highest first: at most two, so a third waits until one clears. A load
+/// notice shows while `loadNotice` is set, Save failed while `saveFailure` is, and Notifications
+/// off while notifications are off, until the user has seen it once (`isNotificationsBannerDismissed`).
 public func panelBanners(
-    setAsideFile: URL?,
+    loadNotice: LoadNotice?,
     saveFailure: String?,
     notificationsAreOff: Bool,
     isNotificationsBannerDismissed: Bool
 ) -> [Banner] {
+    let loadBanner: Banner? = switch loadNotice {
+    case .setAside(let backup): .stateSetAside(backup: backup)
+    case .notSetAside(let file): .stateNotSetAside(file: file)
+    case nil: nil
+    }
     let banners: [Banner?] = [
-        setAsideFile.map(Banner.stateSetAside),
+        loadBanner,
         saveFailure.map(Banner.saveFailed),
         notificationsAreOff && !isNotificationsBannerDismissed ? .notificationsOff : nil,
     ]

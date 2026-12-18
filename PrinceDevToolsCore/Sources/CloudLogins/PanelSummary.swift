@@ -37,6 +37,7 @@ public enum CloudLoginsMessageTone: Equatable, Sendable {
 public struct CloudLoginsMessage: Identifiable, Equatable, Sendable {
     public static let dueID = "cloud-logins-due"
     public static let saveFailedID = "cloud-logins-save-failed"
+    public static let unreadableStateID = "cloud-logins-unreadable-state"
 
     public let id: String
     public let tone: CloudLoginsMessageTone
@@ -170,10 +171,12 @@ public func loginsCard(
     return LoginsCard(tone: .info, value: "No timers", detail: "\(logins.count) tracked")
 }
 
-/// Computes the messages Cloud Logins contributes to the main panel's `MessageArea`:
+/// Computes the messages Cloud Logins contributes to the Logins card and menu bar attention icon:
 /// 1. One due summary message when ≥1 login is due (expiring, expired or logged out), carrying a
 ///    direct **Log In** / **Log In to N Due** action for due logins not currently running or queued.
-/// 2. A red `"Couldn't save cloud logins"` message when saving `cloud-logins.json` failed.
+/// 2. A red `"Couldn't read cloud logins"` message when `cloud-logins.json` was unreadable and
+///    couldn't be set aside, so changes aren't saved in this session.
+/// 3. A red `"Couldn't save cloud logins"` message when saving `cloud-logins.json` failed.
 public func cloudLoginsMessages(
     logins: [Login],
     now: Date,
@@ -181,6 +184,7 @@ public func cloudLoginsMessages(
     runningID: UUID?,
     queuedIDs: [UUID],
     saveFailure: String?,
+    loadNotice: LoadNotice? = nil,
     locale: Locale
 ) -> [CloudLoginsMessage] {
     var messages: [CloudLoginsMessage] = []
@@ -232,6 +236,15 @@ public func cloudLoginsMessages(
                 detail: nil,
                 actionTitle: dueActionTitle(for: actionableIDs.count),
                 actionLoginIDs: actionableIDs))
+    }
+
+    if case .notSetAside = loadNotice {
+        messages.append(
+            CloudLoginsMessage(
+                id: CloudLoginsMessage.unreadableStateID,
+                tone: .red,
+                text: "Couldn't read cloud logins",
+                detail: "Couldn't set the file aside; changes won't be saved in this session."))
     }
 
     if saveFailure != nil {

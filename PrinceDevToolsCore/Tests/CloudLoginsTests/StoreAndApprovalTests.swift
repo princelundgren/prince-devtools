@@ -96,6 +96,46 @@ struct StoreAndApprovalTests {
         }
     }
 
+    @Test("Store reports unreadable file when set-aside fails and refuses to overwrite it on save")
+    func storeUnreadableWhenSetAsideFailsDoesNotOverwrite() throws {
+        let dir = FileManager.default.temporaryDirectory.appending(path: "store-no-setaside-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let store = CloudLoginsStore(directory: dir)
+        let original = Data("corrupt-state-not-json".utf8)
+        try original.write(to: store.fileURL)
+        defer {
+            _ = chflags(store.fileURL.path, 0)
+            try? FileManager.default.removeItem(at: dir)
+        }
+
+        // Prevent renamex_np from moving the unreadable file aside.
+        try #require(chflags(store.fileURL.path, UInt32(UF_IMMUTABLE)) == 0)
+
+        let result = store.load()
+        #expect(result == .unreadableNotSetAside(file: store.fileURL))
+
+        // Even once the file becomes writable again in the same session, save must not overwrite it.
+        try #require(chflags(store.fileURL.path, 0) == 0)
+        let login = Login(displayName: "dev", kind: .awsSSOSession(name: "dev"), sessionLength: 8 * 3600)
+        #expect(throws: CloudLoginsStoreError.unreadableFileNotSetAside(file: store.fileURL)) {
+            try store.save(CloudLoginsState(logins: [login]))
+        }
+        #expect(try Data(contentsOf: store.fileURL) == original)
+
+        // A later load once the file can be set aside clears write protection and moves it to a backup.
+        if case .setAside(let backup) = store.load() {
+            #expect(try Data(contentsOf: backup) == original)
+        } else {
+            Issue.record("Expected .setAside once file became movable")
+        }
+        try store.save(CloudLoginsState(logins: [login]))
+        if case .loaded(let reloaded) = store.load() {
+            #expect(reloaded.logins.map(\.id) == [login.id])
+        } else {
+            Issue.record("Expected .loaded after set-aside and save")
+        }
+    }
+
     @Test("Store clamps out-of-range lengths/timeouts, caps counts, deduplicates IDs, and drops dangling preset refs")
     func storeSanitization() throws {
         let dir = FileManager.default.temporaryDirectory.appending(path: "store-san-\(UUID().uuidString)")

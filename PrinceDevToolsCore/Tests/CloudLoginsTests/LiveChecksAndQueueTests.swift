@@ -157,6 +157,35 @@ struct LiveChecksAndQueueTests {
         #expect(await runner.recordedCalls().count == 1)
     }
 
+    @Test func azureCheckCooldownIgnoresUserCase() async throws {
+        let binDir = try makeFakeBinDir(executables: ["az"])
+        defer { try? FileManager.default.removeItem(at: binDir) }
+        let pathResolver = FixedPathResolver(path: ResolvedPath(directories: [binDir], fromShell: true))
+        let runner = StubProcessRunner { _ in .exited(code: 0, output: "") }
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        let profile = AzureProfile(
+            subscriptions: [
+                AzureSubscription(
+                    account: AzureAccount(user: "dev@example.com", tenant: "example.com"),
+                    isDefault: true)
+            ],
+            modified: nil)
+
+        let azure = AzureChecker(
+            runner: runner,
+            pathResolver: pathResolver,
+            profile: StubAzureProfileReader(profile),
+            clock: { now })
+
+        let mixed = AzureAccount(user: "Dev@Example.com", tenant: "example.com")
+        let lower = AzureAccount(user: "dev@example.com", tenant: "example.com")
+        #expect(await azure.check(account: mixed, loginRunning: false) == .valid)
+        #expect(await azure.check(account: lower, loginRunning: false) == .skipped)
+        #expect(await runner.recordedCalls().count == 1)
+        #expect(await azure.check(account: lower, loginRunning: false, bypassCooldown: true) == .valid)
+        #expect(await runner.recordedCalls().count == 2)
+    }
+
     @Test func loginQueuePausesForUnapprovedCustomCommandAndMovesOn() async throws {
         let binDir = try makeFakeBinDir(executables: ["aws"])
         defer { try? FileManager.default.removeItem(at: binDir) }

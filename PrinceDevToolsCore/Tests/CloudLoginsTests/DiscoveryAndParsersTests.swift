@@ -213,6 +213,38 @@ struct DiscoveryAndParsersTests {
             "Contoso Dev (bob@example.com)",
         ])
     }
+
+    @Test("AzureAccount equality and hashing ignore user case while preserving display casing")
+    func azureAccountEqualityAndHashingIgnoreUserCase() {
+        let tenant = "11111111-2222-3333-4444-555555555555"
+        let mixed = AzureAccount(user: "Dev@Example.com", tenant: tenant)
+        let lower = AzureAccount(user: "dev@example.com", tenant: tenant)
+        let otherTenant = AzureAccount(user: "dev@example.com", tenant: "22222222-2222-3333-4444-555555555555")
+
+        #expect(mixed == lower)
+        #expect(mixed.hashValue == lower.hashValue)
+        #expect(mixed.user == "Dev@Example.com")
+        #expect(Set([mixed]).contains(lower))
+        #expect(mixed != otherTenant)
+
+        let tracked = TrackedConfigNames(logins: [
+            Login(displayName: "Contoso", kind: .azureTenant(user: "Dev@Example.com", tenant: tenant)),
+        ])
+        #expect(tracked.azure.contains(lower))
+
+        // Mixed-case duplicates for the same user in one tenant collapse to one non-shared tenant
+        // and preserve the first subscription's original display casing.
+        let profile = AzureProfile(
+            subscriptions: [
+                AzureSubscription(account: mixed, tenantDisplayName: "Contoso Dev", isDefault: true),
+                AzureSubscription(account: lower, tenantDisplayName: "Contoso Dev", isDefault: false),
+            ],
+            modified: nil)
+        let discovered = discoverAzureTenants(profile)
+        #expect(discovered.count == 1)
+        #expect(discovered[0].displayName == "Contoso Dev")
+        #expect(discovered[0].account.user == "Dev@Example.com")
+    }
 }
 
 private func makeTempDir() throws -> URL {

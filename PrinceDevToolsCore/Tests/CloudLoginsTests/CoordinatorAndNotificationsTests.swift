@@ -897,4 +897,60 @@ struct CoordinatorAndNotificationsTests {
         #expect(coordinator.saveFailure == nil)
         #expect(notifier.saveFailed.isEmpty)
     }
+
+    @MainActor
+    @Test func discoverCandidatesExcludesTrackedAzureAccountIgnoringUserCase() async throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("pdt-coord-azure-case-\(UUID().uuidString)", isDirectory: true)
+        let azureDir = dir.appendingPathComponent("azure", isDirectory: true)
+        try FileManager.default.createDirectory(at: azureDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let tenant = "11111111-2222-3333-4444-555555555555"
+        let profileJSON = """
+        {
+          "subscriptions": [
+            {
+              "tenantId": "\(tenant)",
+              "tenantDisplayName": "Contoso Dev",
+              "isDefault": true,
+              "user": { "name": "dev@example.com", "type": "user" }
+            }
+          ]
+        }
+        """
+        try Data(profileJSON.utf8).write(to: azureProfileFile(configDirectory: azureDir))
+
+        let store = CloudLoginsStore(directory: dir.appendingPathComponent("store", isDirectory: true))
+        let tracked = Login(
+            displayName: "Contoso Dev",
+            kind: .azureTenant(user: "Dev@Example.com", tenant: tenant))
+        try store.save(CloudLoginsState(logins: [tracked]))
+
+        let pathResolver = CountingPathResolver()
+        let runner = ControllableRunner { _, _, _ in .exited(code: 0, output: "") }
+        let approvals = MemoryApprovals()
+        let queue = LoginQueue(
+            runner: runner, pathResolver: pathResolver, terminal: MockTerminal(), approvals: approvals)
+        let coordinator = Coordinator(
+            store: store,
+            queue: queue,
+            checker: DatabricksChecker(runner: runner, pathResolver: pathResolver),
+            gcloudChecker: GcloudChecker(runner: runner, pathResolver: pathResolver),
+            azureChecker: AzureChecker(runner: runner, pathResolver: pathResolver, profile: EmptyAzureReader()),
+            aws: EmptyAWSReader(),
+            gcloud: EmptyGcloudReader(),
+            azure: EmptyAzureReader(),
+            notifier: SpyNotifier(),
+            approvals: approvals,
+            configPaths: ConfigPaths(
+                awsConfig: dir.appendingPathComponent("aws"),
+                databricksConfig: dir.appendingPathComponent("dbx"),
+                gcloudConfig: dir.appendingPathComponent("gcloud"),
+                azureConfig: azureDir))
+
+        await coordinator.start()
+        let candidates = await coordinator.discoverCandidates()
+        #expect(candidates.azure.isEmpty)
+    }
 }

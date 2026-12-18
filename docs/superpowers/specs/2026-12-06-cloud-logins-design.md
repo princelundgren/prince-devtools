@@ -146,7 +146,10 @@ A **login** has a display name, a kind, a session length and a timer:
   missing-session-length sub-card).
 - **Azure CLI tenant:** a `user.type == "user"` entry outside Cloud Shell in `azureProfile.json`
   under `AZURE_CONFIG_DIR` (else `~/.azure`), stripping any UTF-8 BOM. Never reads
-  `msal_token_cache.json` or `service_principal_entries.*`. Login runs
+  `msal_token_cache.json` or `service_principal_entries.*`. `AzureAccount` preserves `user.name`'s
+  original casing for display while comparing and hashing `user` case-insensitively (matching `az`),
+  so discovery deduplication, presence detection and live-check cooldowns treat differently cased
+  copies of the same user in one tenant as identical. Login runs
   `az login --tenant=<tenantId> --allow-no-subscriptions` with `stdin` from `/dev/null`. No default
   session length; a new one starts on **No timer** (only Databricks shows the
   missing-session-length sub-card).
@@ -457,7 +460,8 @@ segmented tab bar switching between three sub-panes (preserving `PrinceClockIn`'
   CLI identifier validation, login-shell `PATH` resolution (shell allowlist, sentinel extraction,
   timeout and missing-sentinel fallback) and `PATH` sanitization, Databricks/gcloud/Azure live-check
   stderr parsing, 30 s timeout and process-group `SIGTERM` → `SIGKILL` cleanup, 5-min cooldown
-  (with manual **Check Now** bypass), and cancelling/discarding an in-flight check when a login of
+  (with manual **Check Now** bypass and case-insensitive Azure user matching across discovery and
+  cooldown), and cancelling/discarding an in-flight check when a login of
   the same CLI starts, `LoginQueue` ordering/timeout/cancellation/unapproved-pause and
   `errAEEventNotPermitted` Automation-denied failure mapping, `CommandApproval` SHA-256 binding, edit
   auto-approval (only new/approved logins with no escapable characters; unapproved stays

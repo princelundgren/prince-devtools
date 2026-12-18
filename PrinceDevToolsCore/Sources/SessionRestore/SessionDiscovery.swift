@@ -348,8 +348,20 @@ public enum SessionDiscoverer {
         return nil
     }
 
-    /// Reads an Antigravity conversation title read-only from `conversation_summaries.db`.
+    /// Reads an Antigravity conversation title read-only from `conversation_summaries.db` with
+    /// SQLite defensive mode enabled (failing closed if defensive mode cannot be enabled).
     public static func readAgyConversationTitle(conversationID: String, dbURL: URL) -> String? {
+        readAgyConversationTitle(
+            conversationID: conversationID,
+            dbURL: dbURL,
+            enableDefensive: { db in cloud_logins_sqlite_enable_defensive(db) })
+    }
+
+    static func readAgyConversationTitle(
+        conversationID: String,
+        dbURL: URL,
+        enableDefensive: (OpaquePointer) -> Int32
+    ) -> String? {
         guard SessionSafeIO.isSafeRegularFile(at: dbURL) else { return nil }
         var db: OpaquePointer?
         guard sqlite3_open_v2(dbURL.path, &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK, let db else {
@@ -357,6 +369,9 @@ public enum SessionDiscoverer {
             return nil
         }
         defer { sqlite3_close(db) }
+        guard enableDefensive(db) == SQLITE_OK else {
+            return nil
+        }
         sqlite3_busy_timeout(db, 250)
 
         let query = "SELECT title FROM conversation_summaries WHERE conversation_id = ? LIMIT 1;"

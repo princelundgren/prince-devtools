@@ -86,7 +86,8 @@ parent PID (`PROC_PIDTBSDINFO`), and argv + environment (`KERN_PROCARGS2`).
     `~/.gemini/antigravity-cli/brain/<uuid>`).
   - Reads optional conversation title read-only from
     `~/.gemini/antigravity-cli/conversation_summaries.db` (`SELECT title FROM
-    conversation_summaries WHERE conversation_id = ?`, `SQLITE_OPEN_READONLY`, 250 ms busy timeout).
+    conversation_summaries WHERE conversation_id = ?`, `SQLITE_OPEN_READONLY`,
+    `SQLITE_DBCONFIG_DEFENSIVE` failing closed, 250 ms busy timeout).
 
 ## Snapshotting and persistence
 

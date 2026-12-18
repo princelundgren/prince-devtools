@@ -73,8 +73,9 @@ and **Gemini (Antigravity)** accounts, with panel and menu bar attention when a 
 ### Kiro
 
 - **Credentials (read-only SQLite):** opens `<sourcePath>/data.sqlite3` (or `sourcePath` directly
-  when it ends with `.sqlite3`, defaulting to `~/Library/Application Support/kiro-cli/data.sqlite3`)
-  with `SQLITE_OPEN_READONLY` and a 250 ms busy timeout. Reads `access_token` from `auth_kv`
+  when it ends with `.sqlite3` or `.db`, defaulting to
+  `~/Library/Application Support/kiro-cli/data.sqlite3`) with `SQLITE_OPEN_READONLY` and a 250 ms
+  busy timeout. Reads `access_token` from `auth_kv`
   (`kirocli:odic:token`, `kirocli:social:token`, `kirocli:external-idp:token`, or any
   `kirocli:%:token`) and optional `arn` from `state` (`api.codewhisperer.profile`).
 - **Endpoint:** validates `arn:aws:codewhisperer:<region>:...:profile/<id>` and routes `us-east-1`

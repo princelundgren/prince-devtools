@@ -127,8 +127,8 @@ they already run, without maintaining a separate app, sudoers drop-in, or pollin
   `/Library/Application Support/PrinceDevTools/keepawake-boot-session` (directory `0700`, file
   `0600`, atomic write). A missing file is a fresh registration (preserves an existing flag for
   adoption); a different or undecodable UUID is a new boot and clears `SleepDisabled` to `0`.
-- **Idle exit:** exits 5 s after its last reply whenever no connection guards and `SleepDisabled`
-  reads `0`; launchd restarts it on demand.
+- **Idle exit:** exits 5 s after its last reply whenever no connection guards, whatever
+  `SleepDisabled` reads; launchd restarts it on demand.
 
 ### App integration (`KeepAwakeMonitor`)
 

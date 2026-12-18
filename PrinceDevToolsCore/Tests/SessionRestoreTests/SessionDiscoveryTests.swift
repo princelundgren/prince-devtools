@@ -1,3 +1,4 @@
+import CCloudLoginsSQLite
 import Foundation
 import Testing
 @testable import SessionRestore
@@ -105,7 +106,96 @@ struct SessionDiscoveryTests {
         #expect(explicitDefaultSessions[0].claudeConfigDir == nil)
     }
 
+    // MARK: - Antigravity SQLite title reader
+
+    @Test func readAgyConversationTitleEnablesDefensiveModeAndFailsClosedOnError() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("session-discovery-sql-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let conversationID = "61fe697a-6712-482d-87b5-4769b3f63a94"
+        let dbURL = dir.appendingPathComponent("conversation_summaries.db")
+        try createAgySummariesDB(at: dbURL, rows: [
+            (conversationID, "Harden SQLite Reader"),
+            ("77777777-7777-4777-8777-777777777777", "   "),
+        ])
+
+        #expect(
+            SessionDiscoverer.readAgyConversationTitle(
+                conversationID: conversationID,
+                dbURL: dbURL) == "Harden SQLite Reader")
+        #expect(
+            SessionDiscoverer.readAgyConversationTitle(
+                conversationID: "77777777-7777-4777-8777-777777777777",
+                dbURL: dbURL) == nil)
+
+        var defensiveCalls = 0
+        let titleWithSpy = SessionDiscoverer.readAgyConversationTitle(
+            conversationID: conversationID,
+            dbURL: dbURL,
+            enableDefensive: { db in
+                defensiveCalls += 1
+                return cloud_logins_sqlite_enable_defensive(db)
+            })
+        #expect(defensiveCalls == 1)
+        #expect(titleWithSpy == "Harden SQLite Reader")
+
+        let titleWhenDefensiveFails = SessionDiscoverer.readAgyConversationTitle(
+            conversationID: conversationID,
+            dbURL: dbURL,
+            enableDefensive: { _ in SQLITE_ERROR })
+        #expect(titleWhenDefensiveFails == nil)
+    }
+
+    @Test func readAgyConversationTitleReturnsNilForMalformedOrNonRegularFiles() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("session-discovery-bad-sql-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let malformedURL = dir.appendingPathComponent("corrupt.db")
+        try Data("not a sqlite database".utf8).write(to: malformedURL)
+
+        let conversationID = "61fe697a-6712-482d-87b5-4769b3f63a94"
+        #expect(SessionDiscoverer.readAgyConversationTitle(conversationID: conversationID, dbURL: malformedURL) == nil)
+        #expect(SessionDiscoverer.readAgyConversationTitle(conversationID: conversationID, dbURL: dir) == nil)
+        #expect(
+            SessionDiscoverer.readAgyConversationTitle(
+                conversationID: conversationID,
+                dbURL: dir.appendingPathComponent("missing.db")) == nil)
+    }
+
     // MARK: - Helpers
+
+    private func createAgySummariesDB(at url: URL, rows: [(id: String, title: String)]) throws {
+        var rawDB: OpaquePointer?
+        defer { sqlite3_close(rawDB) }
+        try #require(sqlite3_open(url.path, &rawDB) == SQLITE_OK)
+        let db = try #require(rawDB)
+
+        let createSQL = """
+        CREATE TABLE conversation_summaries (
+            conversation_id TEXT PRIMARY KEY,
+            title TEXT NOT NULL DEFAULT ''
+        );
+        """
+        try #require(sqlite3_exec(db, createSQL, nil, nil, nil) == SQLITE_OK)
+
+        let insertSQL = "INSERT INTO conversation_summaries (conversation_id, title) VALUES (?, ?);"
+        var rawStmt: OpaquePointer?
+        defer { sqlite3_finalize(rawStmt) }
+        try #require(sqlite3_prepare_v2(db, insertSQL, -1, &rawStmt, nil) == SQLITE_OK)
+        let stmt = try #require(rawStmt)
+        let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
+        for row in rows {
+            sqlite3_reset(stmt)
+            sqlite3_clear_bindings(stmt)
+            sqlite3_bind_text(stmt, 1, row.id, -1, transient)
+            sqlite3_bind_text(stmt, 2, row.title, -1, transient)
+            try #require(sqlite3_step(stmt) == SQLITE_DONE)
+        }
+    }
 
     private func makeClaudeSource(
         home: String,

@@ -1,4 +1,7 @@
 import Foundation
+import TextSanitizing
+
+typealias DisplayText = TextSanitizing.DisplayText
 
 /// A Docker Engine API socket, its path with symlinks resolved, and the runtime's name.
 public struct RuntimeSocket: Equatable, Sendable {

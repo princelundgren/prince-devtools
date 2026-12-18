@@ -348,8 +348,20 @@ public enum SessionDiscoverer {
         return nil
     }
 
-    /// Reads an Antigravity conversation title read-only from `conversation_summaries.db`.
+    /// Reads an Antigravity conversation title read-only from `conversation_summaries.db` with
+    /// SQLite defensive mode enabled (failing closed if defensive mode cannot be enabled).
     public static func readAgyConversationTitle(conversationID: String, dbURL: URL) -> String? {
+        readAgyConversationTitle(
+            conversationID: conversationID,
+            dbURL: dbURL,
+            enableDefensive: { db in cloud_logins_sqlite_enable_defensive(db) })
+    }
+
+    static func readAgyConversationTitle(
+        conversationID: String,
+        dbURL: URL,
+        enableDefensive: (OpaquePointer) -> Int32
+    ) -> String? {
         guard SessionSafeIO.isSafeRegularFile(at: dbURL) else { return nil }
         var db: OpaquePointer?
         guard sqlite3_open_v2(dbURL.path, &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK, let db else {
@@ -357,6 +369,9 @@ public enum SessionDiscoverer {
             return nil
         }
         defer { sqlite3_close(db) }
+        guard enableDefensive(db) == SQLITE_OK else {
+            return nil
+        }
         sqlite3_busy_timeout(db, 250)
 
         let query = "SELECT title FROM conversation_summaries WHERE conversation_id = ? LIMIT 1;"
@@ -425,13 +440,23 @@ public enum SessionDiscoverer {
             .appendingPathComponent("sessions")
             .appendingPathComponent("\(pid).json")
 
-        let data = readFile(sessionURL) ?? (customConfigDir != nil
-            ? readFile(URL(fileURLWithPath: defaultConfigDir)
-                .appendingPathComponent("sessions")
-                .appendingPathComponent("\(pid).json"))
-            : nil)
-        guard let data,
-              let record = parseClaudeSessionFile(data),
+        let data: Data
+        let resolvedClaudeConfigDir: String?
+        if let primaryData = readFile(sessionURL) {
+            data = primaryData
+            resolvedClaudeConfigDir = customConfigDir
+        } else if customConfigDir != nil,
+                  let fallbackData = readFile(URL(fileURLWithPath: defaultConfigDir)
+                      .appendingPathComponent("sessions")
+                      .appendingPathComponent("\(pid).json"))
+        {
+            data = fallbackData
+            resolvedClaudeConfigDir = nil
+        } else {
+            return nil
+        }
+
+        guard let record = parseClaudeSessionFile(data),
               SessionRestorer.isValidSessionID(record.sessionID, agent: .claude)
         else { return nil }
 
@@ -442,7 +467,7 @@ public enum SessionDiscoverer {
             cwd: record.cwd,
             worktreeRoot: worktree?.root,
             worktreeName: worktree?.name,
-            claudeConfigDir: customConfigDir,
+            claudeConfigDir: resolvedClaudeConfigDir,
             trustAllTools: false,
             title: nil,
             terminal: terminal.terminal,

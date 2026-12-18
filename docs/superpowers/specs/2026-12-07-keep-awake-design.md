@@ -91,8 +91,9 @@ they already run, without maintaining a separate app, sudoers drop-in, or pollin
     (`AutoOff`), battery-check spacing (`BatteryCheck`), guard count (`GuardBook`), boot-session
     check (`BootCheck`, `BootFile`, `BootSession`), IORegistry `SleepDisabled` reader
     (`SleepFlagReader`), `pmset` command builder (`PmsetCommand`), XPC protocol
-    (`KeepAwakeHelperProtocol`), listener code-signing requirement (`ListenerRequirement`), serial
-    call queue (`SerialCallQueue`), and presentation/wording helpers (`KeepAwakeText`).
+    (`KeepAwakeHelperProtocol`), helper service (`HelperService`), listener code-signing
+    requirement (`ListenerRequirement`), serial call queue (`SerialCallQueue`), and
+    presentation/wording helpers (`KeepAwakeText`).
   - `print-keepawake-requirement`: tiny executable in `PrinceDevToolsCore` used by `release.yml` to
     print the exact code-signing requirement the helper compiles, so CI verifies the signed app
     against the same string.

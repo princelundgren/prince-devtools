@@ -32,6 +32,15 @@ public enum ServerReader {
         return .exists(FileIdentity(inode: status.st_ino, device: UInt32(bitPattern: status.st_dev)))
     }
 
+    /// Canonical path matching the kernel's `PROC_PIDVNODEPATHINFO` output (all symlinks resolved,
+    /// keeping `/private` where the kernel keeps it); returns `path` when `realpath(3)` cannot
+    /// resolve it.
+    public static func resolvedPath(_ path: String) -> String {
+        guard let resolved = Darwin.realpath(path, nil) else { return path }
+        defer { free(resolved) }
+        return String(cString: resolved)
+    }
+
     /// The first port the kernel hands out for a bind to port 0 (`net.inet.ip.portrange.first`),
     /// 49152 when it can't be read or is outside 1...65535.
     public static func portFloor() -> UInt16 {
@@ -101,13 +110,19 @@ public enum ServerReader {
 }
 
 extension ServerSource {
+    /// The live kernel's servers for `homeFolder` (symlink-resolved to match the kernel's
+    /// working-directory paths), for the running app.
+    static func live(homeFolder: String) -> ServerSource {
+        ServerSource(
+            listeningSockets: ServerReader.listeningSockets,
+            process: ServerReader.process(of:),
+            processName: SystemReader.processName(of:),
+            checkFolder: ServerReader.checkFolder,
+            portFloor: ServerReader.portFloor,
+            homeFolder: ServerReader.resolvedPath(homeFolder),
+            now: Date.init)
+    }
+
     /// The live kernel's servers, for the running app.
-    public static let live = ServerSource(
-        listeningSockets: ServerReader.listeningSockets,
-        process: ServerReader.process(of:),
-        processName: SystemReader.processName(of:),
-        checkFolder: ServerReader.checkFolder,
-        portFloor: ServerReader.portFloor,
-        homeFolder: NSHomeDirectory(),
-        now: Date.init)
+    public static let live = ServerSource.live(homeFolder: NSHomeDirectory())
 }

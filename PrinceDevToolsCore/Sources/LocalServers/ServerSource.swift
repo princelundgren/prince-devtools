@@ -13,6 +13,7 @@ public struct ServerSource: Sendable {
     public var checkFolder: @Sendable (String) -> FolderCheck
     /// The first port the kernel hands out for a bind to port 0.
     public var portFloor: @Sendable () -> UInt16
+    /// The user's home folder; resolved for symlinks in ``live`` to match the kernel's paths.
     public var homeFolder: String
     public var now: @Sendable () -> Date
 

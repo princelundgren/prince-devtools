@@ -2,6 +2,7 @@ import AppKit
 import Foundation
 import GitWork
 import Observation
+import os
 
 /// AppKit/Observation bridge for the Git Work tool: runs `/usr/bin/git` scans only while the panel
 /// is open, cancels in-flight scans on popover close, and executes user-confirmed clean worktree
@@ -10,6 +11,7 @@ import Observation
 @Observable
 final class GitWorkMonitor {
     private static let settingsKey = "gitWorkSettings"
+    private static let logger = Logger(subsystem: "com.princelundgren.princedevtools", category: "GitWork")
 
     private let defaults: UserDefaults
     private let scanner: GitWorkScanner
@@ -240,19 +242,26 @@ final class GitWorkMonitor {
     }
 
     private static func loadSettings(from defaults: UserDefaults) -> GitWorkSettings {
-        guard let data = defaults.data(forKey: settingsKey),
-              let decoded = try? JSONDecoder().decode(GitWorkSettings.self, from: data)
-        else {
+        guard let stored = defaults.object(forKey: settingsKey) else {
             return GitWorkSettings()
         }
-        return GitWorkSettings(
-            rootFolders: decoded.rootFolders,
-            maxDepth: decoded.maxDepth,
-            checkOtherBranches: decoded.checkOtherBranches)
+        guard let data = stored as? Data else {
+            logger.error("Couldn't decode saved \(settingsKey, privacy: .public): stored value is not Data")
+            return GitWorkSettings()
+        }
+        do {
+            return try JSONDecoder().decode(GitWorkSettings.self, from: data)
+        } catch {
+            logger.error("Couldn't decode saved \(settingsKey, privacy: .public): \(error.localizedDescription, privacy: .public)")
+            return GitWorkSettings()
+        }
     }
 
     private func saveSettings(_ settings: GitWorkSettings) {
-        guard let data = try? JSONEncoder().encode(settings) else { return }
-        defaults.set(data, forKey: Self.settingsKey)
+        do {
+            defaults.set(try JSONEncoder().encode(settings), forKey: Self.settingsKey)
+        } catch {
+            Self.logger.error("Couldn't save \(Self.settingsKey, privacy: .public): \(error.localizedDescription, privacy: .public)")
+        }
     }
 }

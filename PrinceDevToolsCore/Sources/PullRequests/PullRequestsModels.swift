@@ -214,6 +214,18 @@ public struct PullRequestsSettings: Codable, Equatable, Sendable {
         self.ghPathOverride = ghPathOverride.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            includeAuthored: try container.decodeIfPresent(Bool.self, forKey: .includeAuthored) ?? true,
+            includeReviewRequested: try container.decodeIfPresent(Bool.self, forKey: .includeReviewRequested) ?? true,
+            includeAssigned: try container.decodeIfPresent(Bool.self, forKey: .includeAssigned) ?? true,
+            alertOnFailingCI: try container.decodeIfPresent(Bool.self, forKey: .alertOnFailingCI) ?? true,
+            alertOnReviewNeeded: try container.decodeIfPresent(Bool.self, forKey: .alertOnReviewNeeded) ?? true,
+            pollIntervalMinutes: try container.decodeIfPresent(Int.self, forKey: .pollIntervalMinutes) ?? Self.defaultPollIntervalMinutes,
+            ghPathOverride: try container.decodeIfPresent(String.self, forKey: .ghPathOverride) ?? "")
+    }
+
     public static func clampPollInterval(_ minutes: Int) -> Int {
         min(max(minutes, minPollIntervalMinutes), maxPollIntervalMinutes)
     }

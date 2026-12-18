@@ -232,6 +232,46 @@ struct PullRequestsLogicTests {
         #expect(PullRequestsSettings.clampPollInterval(99) == 30)
     }
 
+    @Test("Settings decodes partial JSON preserving present fields, defaults missing keys, round-trips, and rejects wrong types")
+    func settingsPartialDecodeAndRoundTrip() throws {
+        let partial = Data("""
+        {
+          "includeAssigned": false,
+          "alertOnFailingCI": false,
+          "pollIntervalMinutes": 99,
+          "ghPathOverride": "  /opt/homebrew/bin/gh  "
+        }
+        """.utf8)
+        let decoded = try JSONDecoder().decode(PullRequestsSettings.self, from: partial)
+        #expect(decoded.includeAuthored == true)
+        #expect(decoded.includeReviewRequested == true)
+        #expect(decoded.includeAssigned == false)
+        #expect(decoded.alertOnFailingCI == false)
+        #expect(decoded.alertOnReviewNeeded == true)
+        #expect(decoded.pollIntervalMinutes == PullRequestsSettings.maxPollIntervalMinutes)
+        #expect(decoded.ghPathOverride == "/opt/homebrew/bin/gh")
+
+        let empty = try JSONDecoder().decode(PullRequestsSettings.self, from: Data("{}".utf8))
+        #expect(empty == PullRequestsSettings())
+
+        let full = PullRequestsSettings(
+            includeAuthored: false,
+            includeReviewRequested: false,
+            includeAssigned: false,
+            alertOnFailingCI: false,
+            alertOnReviewNeeded: false,
+            pollIntervalMinutes: 15,
+            ghPathOverride: "/usr/local/bin/gh")
+        let encoded = try JSONEncoder().encode(full)
+        let roundTripped = try JSONDecoder().decode(PullRequestsSettings.self, from: encoded)
+        #expect(roundTripped == full)
+
+        let badType = Data(#"{"pollIntervalMinutes": "ten"}"#.utf8)
+        #expect(throws: DecodingError.self) {
+            _ = try JSONDecoder().decode(PullRequestsSettings.self, from: badType)
+        }
+    }
+
     @Test("relativeUpdatedString formats future, recent, and multi-week intervals")
     func relativeUpdatedFormatting() {
         let now = Self.baseDate

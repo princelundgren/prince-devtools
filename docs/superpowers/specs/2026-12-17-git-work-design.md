@@ -1,6 +1,6 @@
 ---
 status: building
-verified: 2026-12-17
+verified: 2026-12-18
 governs:
   - PrinceDevToolsCore/Sources/GitWork/**
   - PrinceDevTools/PrinceDevTools/GitWorkMonitor.swift
@@ -31,7 +31,7 @@ one-click Reveal in Finder, Copy Path, and confirmed removal of clean linked wor
 - **Safe cleanup:** one-click **Remove Worktree…** is enabled only on clean, unlocked linked
   worktrees, requires confirmation, and runs `git worktree remove` without `--force`.
 - **Zero new runtime dependencies and zero new entitlements:** native `GitWork` target in
-  `PrinceDevToolsCore` using Foundation only.
+  `PrinceDevToolsCore` using Apple system frameworks only (no AppKit).
 
 ## Non-goals
 
@@ -138,13 +138,20 @@ Every read command passes `--no-optional-locks` and `-c core.fsmonitor=false`:
   timer while closed.
 - **Concurrency, pipe draining, and timeout:** scans run in a `.background` priority task with a
   concurrency limit of 4 repositories at a time and a 5 s timeout per `git` invocation. Every
-  subprocess drains stdout and stderr asynchronously before waiting for exit so large `git status`
-  outputs never deadlock on the 64 KB pipe buffer. A timed-out or failing repository or worktree
-  records an inspection error without blocking other repositories.
-- **Cancellation:** closing the popover or starting a newer scan cancels the in-flight scan task
-  and terminates active scan `git` child processes (`Process.terminate()`). Closing the popover
-  never cancels an in-flight user-initiated `git worktree remove`, avoiding half-removed worktrees
-  or stale locks.
+  subprocess drains stdout and stderr asynchronously through non-blocking `DispatchSourceRead`
+  sources (`PipeReader`, bounded to 64 KiB per read pass and a 16 MiB buffer cap, closing each read
+  `FileHandle` in its cancel handler) so large `git status` outputs never deadlock on the 64 KB
+  pipe buffer and a noisy descendant cannot block cleanup or grow memory unboundedly. On timeout,
+  the runner sends `SIGTERM` (`Process.terminate()`), escalates to `SIGKILL` after 1 s if the child
+  is still running, and as soon as the child exits, closes the pipe read ends and resumes with the
+  timed-out result without waiting for pipe EOF (so a lingering descendant holding stdout or stderr
+  open cannot hang the call or pin a concurrency slot). A timed-out or failing repository or
+  worktree records an inspection error without blocking other repositories.
+- **Cancellation:** closing the popover or starting a newer scan cancels the in-flight scan task,
+  terminates active scan `git` child processes (`Process.terminate()`, escalating to `SIGKILL` after
+  1 s if needed), and once the child exits, closes the pipe read ends and throws
+  `CancellationError` without waiting for pipe EOF. Closing the popover never cancels an in-flight
+  user-initiated `git worktree remove`, avoiding half-removed worktrees or stale locks.
 
 ## Classification and sorting
 
@@ -272,3 +279,8 @@ Unit tests in `GitWorkTests`:
   actionable states.
 - Live integration test against a temporary `git init` repository + linked worktree verifying real
   `/usr/bin/git --no-optional-locks -c core.fsmonitor=false` execution and clean worktree removal.
+- `LiveGitCommandRunner`: >64 KB stdout draining without deadlocking, timeout and cancellation
+  returning promptly even when a grandchild keeps stdout/stderr open (both when the child times out
+  and when it exits before the grandchild closes pipes), bounded-memory prompt timeout against a
+  continuously writing grandchild, and `SIGKILL` escalation when a timed-out child ignores
+  `SIGTERM`.

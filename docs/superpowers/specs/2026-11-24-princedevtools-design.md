@@ -6,6 +6,9 @@ governs:
   - PrinceDevToolsCore/**
   - .github/workflows/release.yml
   - .github/workflows/ci.yml
+  - .github/workflows/codeql.yml
+  - .github/workflows/gemini-code-review.yml
+  - .github/dependabot.yml
 ---
 
 # PrinceDevTools: design
@@ -70,8 +73,9 @@ single app must not become overwhelming (owner).
 - macOS 26.0 or later, Swift 6.2 tools, as prince-clockin (`PrinceClockIn/project.yml`,
   `PrinceClockInCore/Package.swift`).
 - No third-party runtime dependency but Sparkle.
-- Developer ID distribution, not the App Store: the later keep-awake tool needs a privileged
-  helper, which the App Store sandbox can't run (prince-sleepless design).
+- Developer ID distribution, not the App Store: the `KeepAwake` tool ships a privileged
+  `KeepAwakeHelper` daemon (`SMAppService.daemon`), which the App Store sandbox can't run
+  (prince-sleepless design).
 - Public repository: no personal machines, accounts or private infrastructure in code, docs or
   commits.
 
@@ -118,7 +122,7 @@ single app must not become overwhelming (owner).
   request tracking via `gh api --hostname github.com graphql`, deduplication, urgency sorting,
   menu bar attention messages, and scheduling/backoff engine, no AppKit; its own design is
   `2026-12-17-pull-requests-design.md`). Tests per target.
-- CI, CodeQL, the Claude review workflow, Dependabot and `release.yml` adapted from
+- CI, CodeQL, Dependabot and `release.yml` adapted from
   prince-clockin. CI and the release's test job run on the maintainer's self-hosted pool
   `prince-devtools-macos`, a fresh macOS VM per job, as prince-clockin's do (owner,
   2026-11-27): GitHub's Free plan runs 5 macOS jobs at a time for an account, and jobs waited up to
@@ -126,10 +130,12 @@ single app must not become overwhelming (owner).
   its job. The release's macOS archive/sign/notarize job also runs in the pool (owner, 2026-12-17,
   since GitHub's hosted `xcode-27` pool repeatedly failed to acquire runners); its S3 upload and
   GitHub release jobs run on `ubuntu-24.04`, and CodeQL stays on GitHub-hosted runners.
-- The Gemini review workflow (`gemini-code-review.yml`) is the caller from
-  prince-gemini-pr-review-workflow's README. It runs only when the maintainer adds the
-  `gemini-review` label, never gates a merge, and calls the shared workflow at its moving `v1` tag
-  like the Claude review's `v2`.
+- The Gemini review workflow (`.github/workflows/gemini-code-review.yml`) triggers on `pull_request`
+  (`opened`, `synchronize`, `reopened`, `ready_for_review`), never gates a merge, and calls
+  `princelundgren/prince-gemini-pr-review-workflow/.github/workflows/gemini-review.yml@v1` at its
+  moving `v1` tag (since only that repository's maintainer can move its `v*` tags). Non-maintainer
+  events (checked by the maintainer's public GitHub user id) run in a separate concurrency group and
+  are skipped by the called workflow.
 - **Entitlements:** `com.apple.security.automation.apple-events` only, for Cloud Logins' custom
   Terminal commands (owner, 2026-12-06; `2026-12-06-cloud-logins-design.md`). The release signs
   `KeepAwakeHelper` first, strips Sparkle's `XPCServices` before re-signing, and verifies the
@@ -151,8 +157,8 @@ single app must not become overwhelming (owner).
   appcast.
 - **Release gates before any secret**, as prince-sleepless: the `release` environment deploys
   only from `v*` tags, a ruleset limits `v*` tags to the admin, and outside contributors' pull
-  requests wait for approval. The later keep-awake tool will put a root helper behind these
-  updates.
+  requests wait for approval. The `KeepAwake` tool ships the root `KeepAwakeHelper` daemon behind
+  these updates.
 
 ### Menu bar icon
 
@@ -400,8 +406,10 @@ Owner's requirement: no idle CPU, few idle wakeups, low RAM, no leaks.
   (`2026-12-06-cloud-logins-design.md`), `KeepAwakeHelper` (an `SMAppService.daemon`
   registered only on user action) runs `/usr/bin/pmset` directly by executable and argument list
   (`-a disablesleep 0|1`), never through a shell string (`2026-12-07-keep-awake-design.md`),
-  `SessionRestore` invokes `orca`, `hc`, or `herdr-app` directly by executable and argument list
-  only on explicit user-initiated restore (`2026-12-08-session-restore-design.md`),
+  `SessionRestore` spawns `orca`, `hc`, or `herdr-app` directly by executable and argument list
+  only on explicit user-initiated restore, passing Orca (`--command`) and in-place Herdr (`hc send`)
+  a POSIX-quoted restore command string built through `shellQuote`
+  (`2026-12-08-session-restore-design.md`),
   `AgentWatcher` invokes `herdr-app` directly by executable and argument list only on explicit
   user-initiated focus (`2026-12-16-agent-watcher-design.md`), `GitWork` invokes `/usr/bin/git`
   directly by executable and argument list (never through a shell string, with `--no-optional-locks`

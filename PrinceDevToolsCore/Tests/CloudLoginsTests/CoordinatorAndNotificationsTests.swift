@@ -836,4 +836,121 @@ struct CoordinatorAndNotificationsTests {
         #expect(coordinator.model.state.logins.map(\.id) == [aws.id, custom.id, gcloud.id, dbx.id])
         #expect(coordinator.hasCheckableLogins)
     }
+
+    @MainActor
+    @Test func unreadableStateWhenSetAsideFailsShowsNoticeAndNeverOverwritesFile() async throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("pdt-coord-nosetaside-\(UUID().uuidString)", isDirectory: true)
+        let storeDir = dir.appendingPathComponent("store", isDirectory: true)
+        try FileManager.default.createDirectory(at: storeDir, withIntermediateDirectories: true)
+        let store = CloudLoginsStore(directory: storeDir)
+        let original = Data("not-valid-cloud-logins-json".utf8)
+        try original.write(to: store.fileURL)
+        defer {
+            _ = chflags(store.fileURL.path, 0)
+            try? FileManager.default.removeItem(at: dir)
+        }
+
+        try #require(chflags(store.fileURL.path, UInt32(UF_IMMUTABLE)) == 0)
+
+        let pathResolver = CountingPathResolver()
+        let runner = ControllableRunner { _, _, _ in .exited(code: 0, output: "") }
+        let approvals = MemoryApprovals()
+        let notifier = SpyNotifier()
+        let queue = LoginQueue(
+            runner: runner, pathResolver: pathResolver, terminal: MockTerminal(), approvals: approvals)
+        let coordinator = Coordinator(
+            store: store,
+            queue: queue,
+            checker: DatabricksChecker(runner: runner, pathResolver: pathResolver),
+            gcloudChecker: GcloudChecker(runner: runner, pathResolver: pathResolver),
+            azureChecker: AzureChecker(runner: runner, pathResolver: pathResolver, profile: EmptyAzureReader()),
+            aws: EmptyAWSReader(),
+            gcloud: EmptyGcloudReader(),
+            azure: EmptyAzureReader(),
+            notifier: notifier,
+            approvals: approvals,
+            configPaths: ConfigPaths(
+                awsConfig: dir.appendingPathComponent("aws"),
+                databricksConfig: dir.appendingPathComponent("dbx"),
+                gcloudConfig: dir.appendingPathComponent("gcloud"),
+                azureConfig: dir.appendingPathComponent("azure")))
+
+        await coordinator.start()
+        #expect(coordinator.model.state.logins.isEmpty)
+        #expect(coordinator.loadNotice == .notSetAside(file: store.fileURL))
+        let messages = coordinator.panelMessages(locale: Locale(identifier: "en_US"))
+        #expect(messages.contains { $0.id == CloudLoginsMessage.unreadableStateID && $0.tone == .red })
+
+        // Dismiss must keep the not-set-aside notice visible while saving stays blocked.
+        coordinator.dismissLoadNotice()
+        #expect(coordinator.loadNotice == .notSetAside(file: store.fileURL))
+
+        // Even once the file becomes writable again, edits and retrySave must not overwrite it.
+        try #require(chflags(store.fileURL.path, 0) == 0)
+        let login = Login(displayName: "prod", kind: .awsSSOSession(name: "prod"), sessionLength: 3600)
+        coordinator.addLogin(login)
+        coordinator.rename(id: login.id, to: "prod-renamed")
+        coordinator.retrySave()
+
+        #expect(try Data(contentsOf: store.fileURL) == original)
+        #expect(coordinator.saveFailure == nil)
+        #expect(notifier.saveFailed.isEmpty)
+    }
+
+    @MainActor
+    @Test func discoverCandidatesExcludesTrackedAzureAccountIgnoringUserCase() async throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("pdt-coord-azure-case-\(UUID().uuidString)", isDirectory: true)
+        let azureDir = dir.appendingPathComponent("azure", isDirectory: true)
+        try FileManager.default.createDirectory(at: azureDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let tenant = "11111111-2222-3333-4444-555555555555"
+        let profileJSON = """
+        {
+          "subscriptions": [
+            {
+              "tenantId": "\(tenant)",
+              "tenantDisplayName": "Contoso Dev",
+              "isDefault": true,
+              "user": { "name": "dev@example.com", "type": "user" }
+            }
+          ]
+        }
+        """
+        try Data(profileJSON.utf8).write(to: azureProfileFile(configDirectory: azureDir))
+
+        let store = CloudLoginsStore(directory: dir.appendingPathComponent("store", isDirectory: true))
+        let tracked = Login(
+            displayName: "Contoso Dev",
+            kind: .azureTenant(user: "Dev@Example.com", tenant: tenant))
+        try store.save(CloudLoginsState(logins: [tracked]))
+
+        let pathResolver = CountingPathResolver()
+        let runner = ControllableRunner { _, _, _ in .exited(code: 0, output: "") }
+        let approvals = MemoryApprovals()
+        let queue = LoginQueue(
+            runner: runner, pathResolver: pathResolver, terminal: MockTerminal(), approvals: approvals)
+        let coordinator = Coordinator(
+            store: store,
+            queue: queue,
+            checker: DatabricksChecker(runner: runner, pathResolver: pathResolver),
+            gcloudChecker: GcloudChecker(runner: runner, pathResolver: pathResolver),
+            azureChecker: AzureChecker(runner: runner, pathResolver: pathResolver, profile: EmptyAzureReader()),
+            aws: EmptyAWSReader(),
+            gcloud: EmptyGcloudReader(),
+            azure: EmptyAzureReader(),
+            notifier: SpyNotifier(),
+            approvals: approvals,
+            configPaths: ConfigPaths(
+                awsConfig: dir.appendingPathComponent("aws"),
+                databricksConfig: dir.appendingPathComponent("dbx"),
+                gcloudConfig: dir.appendingPathComponent("gcloud"),
+                azureConfig: azureDir))
+
+        await coordinator.start()
+        let candidates = await coordinator.discoverCandidates()
+        #expect(candidates.azure.isEmpty)
+    }
 }

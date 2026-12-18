@@ -133,8 +133,21 @@ public func ensurePrivateDirectory(at directory: URL) throws {
 }
 
 /// Writes `data` atomically to `destination` via a uniquely named `0600` temp file
-/// (`<tempPrefix>.<random>.tmp`, retrying on `EEXIST`) in the same directory followed by `rename(2)`.
+/// (`<tempPrefix>.<random>.tmp`, retrying on `EEXIST`) in the same directory, flushing it to
+/// permanent storage (`F_FULLFSYNC`, with `fsync(2)` fallback when unsupported) before closing and
+/// replacing `destination` with `rename(2)`.
 public func writeAtomicPrivateFile(data: Data, to destination: URL, tempPrefix: String) throws {
+    try writeAtomicPrivateFile(data: data, to: destination, tempPrefix: tempPrefix) { fd in
+        try syncFileDescriptor(fd)
+    }
+}
+
+func writeAtomicPrivateFile(
+    data: Data,
+    to destination: URL,
+    tempPrefix: String,
+    sync: (Int32) throws -> Void
+) throws {
     let directory = destination.deletingLastPathComponent()
     try ensurePrivateDirectory(at: directory)
 
@@ -142,6 +155,7 @@ public func writeAtomicPrivateFile(data: Data, to destination: URL, tempPrefix: 
     var fdOpen = true
     do {
         try writeAll(data, to: fd)
+        try sync(fd)
         fdOpen = false
         if close(fd) != 0 {
             throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
@@ -153,6 +167,35 @@ public func writeAtomicPrivateFile(data: Data, to destination: URL, tempPrefix: 
         if fdOpen { _ = close(fd) }
         _ = unlink(tempURL.path)
         throw error
+    }
+}
+
+/// Flushes written file data to permanent storage via `F_FULLFSYNC`, falling back to `fsync(2)`
+/// only when the filesystem reports `F_FULLFSYNC` unsupported (`ENOTSUP`, `EOPNOTSUPP`, `ENOTTY`,
+/// `EINVAL`).
+func syncFileDescriptor(
+    _ fd: Int32,
+    fullSync: (Int32) -> Int32 = { Darwin.fcntl($0, F_FULLFSYNC) },
+    fallbackSync: (Int32) -> Int32 = { Darwin.fsync($0) }
+) throws {
+    while true {
+        if fullSync(fd) != -1 {
+            return
+        }
+        let code = errno
+        if code == EINTR { continue }
+        if code == ENOTSUP || code == EOPNOTSUPP || code == ENOTTY || code == EINVAL {
+            break
+        }
+        throw POSIXError(POSIXErrorCode(rawValue: code) ?? .EIO)
+    }
+    while true {
+        if fallbackSync(fd) == 0 {
+            return
+        }
+        let code = errno
+        if code == EINTR { continue }
+        throw POSIXError(POSIXErrorCode(rawValue: code) ?? .EIO)
     }
 }
 

@@ -2,6 +2,9 @@ import Darwin
 import Foundation
 
 /// One user's sign-in to one tenant, as the Azure CLI's `azureProfile.json` lists it.
+///
+/// Equality and hashing ignore case in `user` (matching `isSameSignIn(as:)` and how `az logout`
+/// matches users), while `user` keeps its original casing for display.
 public struct AzureAccount: Hashable, Sendable {
     /// The subscription's `user.name`, the user's sign-in name.
     public let user: String
@@ -17,6 +20,15 @@ public struct AzureAccount: Hashable, Sendable {
     /// `az logout` matches users.
     public func isSameSignIn(as other: AzureAccount) -> Bool {
         tenant == other.tenant && isSameAzureUser(user, other.user)
+    }
+
+    public static func == (lhs: AzureAccount, rhs: AzureAccount) -> Bool {
+        lhs.isSameSignIn(as: rhs)
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(user.lowercased())
+        hasher.combine(tenant)
     }
 }
 
@@ -166,8 +178,7 @@ public func discoverAzureTenants(_ profile: AzureProfile) -> [AzureTenant] {
     var domains: [String: String] = [:]
     for subscription in profile.subscriptions {
         let account = subscription.account
-        let key = AzureAccount(user: account.user.lowercased(), tenant: account.tenant)
-        if seen.insert(key).inserted { accounts.append(account) }
+        if seen.insert(account).inserted { accounts.append(account) }
         users[account.tenant, default: []].insert(account.user.lowercased())
         if displayNames[account.tenant] == nil, let name = nonEmpty(subscription.tenantDisplayName) {
             displayNames[account.tenant] = name

@@ -1,4 +1,4 @@
-import CloudLogins
+@testable import CloudLogins
 import Darwin
 import Foundation
 import Testing
@@ -93,6 +93,174 @@ struct StoreAndApprovalTests {
             if case .setAside = store.load() {} else {
                 Issue.record("Expected unsupported version \(version) to be set aside")
             }
+        }
+    }
+
+    @Test("Store reports unreadable file when set-aside fails and refuses to overwrite it on save")
+    func storeUnreadableWhenSetAsideFailsDoesNotOverwrite() throws {
+        let dir = FileManager.default.temporaryDirectory.appending(path: "store-no-setaside-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let store = CloudLoginsStore(directory: dir)
+        let original = Data("corrupt-state-not-json".utf8)
+        try original.write(to: store.fileURL)
+        defer {
+            _ = chflags(store.fileURL.path, 0)
+            try? FileManager.default.removeItem(at: dir)
+        }
+
+        // Prevent renamex_np from moving the unreadable file aside.
+        try #require(chflags(store.fileURL.path, UInt32(UF_IMMUTABLE)) == 0)
+
+        let result = store.load()
+        #expect(result == .unreadableNotSetAside(file: store.fileURL))
+
+        // Even once the file becomes writable again in the same session, save must not overwrite it.
+        try #require(chflags(store.fileURL.path, 0) == 0)
+        let login = Login(displayName: "dev", kind: .awsSSOSession(name: "dev"), sessionLength: 8 * 3600)
+        #expect(throws: CloudLoginsStoreError.unreadableFileNotSetAside(file: store.fileURL)) {
+            try store.save(CloudLoginsState(logins: [login]))
+        }
+        #expect(try Data(contentsOf: store.fileURL) == original)
+
+        // A later load once the file can be set aside clears write protection and moves it to a backup.
+        if case .setAside(let backup) = store.load() {
+            #expect(try Data(contentsOf: backup) == original)
+        } else {
+            Issue.record("Expected .setAside once file became movable")
+        }
+        try store.save(CloudLoginsState(logins: [login]))
+        if case .loaded(let reloaded) = store.load() {
+            #expect(reloaded.logins.map(\.id) == [login.id])
+        } else {
+            Issue.record("Expected .loaded after set-aside and save")
+        }
+    }
+
+    @Test("writeAtomicPrivateFile flushes open temp file before rename and cleans up on sync failure")
+    func writeAtomicPrivateFileFlushesBeforeRenameAndPreservesDestinationOnSyncFailure() throws {
+        let dir = FileManager.default.temporaryDirectory.appending(path: "store-fsync-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let destination = dir.appending(path: "cloud-logins.json")
+        let original = Data("original-state".utf8)
+        let updated = Data("updated-state-payload".utf8)
+        try original.write(to: destination)
+
+        var syncCalls = 0
+        #expect(throws: POSIXError(.EIO)) {
+            try writeAtomicPrivateFile(data: updated, to: destination, tempPrefix: "cloud-logins.json") { fd in
+                syncCalls += 1
+                var st = stat()
+                #expect(fstat(fd, &st) == 0)
+                #expect(st.st_size == Int64(updated.count))
+                #expect(try Data(contentsOf: destination) == original)
+                throw POSIXError(.EIO)
+            }
+        }
+        #expect(syncCalls == 1)
+        #expect(try Data(contentsOf: destination) == original)
+        let remaining = try FileManager.default.contentsOfDirectory(atPath: dir.path)
+        #expect(remaining == ["cloud-logins.json"])
+
+        // When sync succeeds, it still runs after writeAll and before rename, and updates destination atomically.
+        syncCalls = 0
+        try writeAtomicPrivateFile(data: updated, to: destination, tempPrefix: "cloud-logins.json") { fd in
+            syncCalls += 1
+            var st = stat()
+            #expect(fstat(fd, &st) == 0)
+            #expect(st.st_size == Int64(updated.count))
+            let onDisk = try Data(contentsOf: destination)
+            #expect(onDisk == original)
+        }
+        #expect(syncCalls == 1)
+        #expect(try Data(contentsOf: destination) == updated)
+        var destStat = stat()
+        #expect(stat(destination.path, &destStat) == 0)
+        #expect((destStat.st_mode & 0o777) == 0o600)
+    }
+
+    @Test("syncFileDescriptor uses F_FULLFSYNC, retries EINTR, falls back to fsync only when unsupported, and propagates I/O errors")
+    func syncFileDescriptorUsesFullFsyncWithUnsupportedFallback() throws {
+        let dir = FileManager.default.temporaryDirectory.appending(path: "store-sync-fd-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        // Real F_FULLFSYNC on a temp file on APFS succeeds.
+        let file = dir.appending(path: "real.tmp")
+        let fd = open(file.path, O_CREAT | O_EXCL | O_WRONLY | O_NOFOLLOW | O_CLOEXEC, 0o600)
+        try #require(fd >= 0)
+        defer { _ = close(fd) }
+        try syncFileDescriptor(fd)
+
+        // Succeeding F_FULLFSYNC (after one EINTR) never invokes fsync fallback.
+        var fullAttempts = 0
+        var fallbackAttempts = 0
+        try syncFileDescriptor(
+            fd,
+            fullSync: { _ in
+                fullAttempts += 1
+                if fullAttempts == 1 {
+                    errno = EINTR
+                    return -1
+                }
+                return 0
+            },
+            fallbackSync: { _ in
+                fallbackAttempts += 1
+                return 0
+            })
+        #expect(fullAttempts == 2)
+        #expect(fallbackAttempts == 0)
+
+        // Unsupported F_FULLFSYNC errnos fall back to fsync (which also retries EINTR).
+        for unsupported in [ENOTSUP, EOPNOTSUPP, ENOTTY, EINVAL] {
+            var fsyncCalls = 0
+            try syncFileDescriptor(
+                fd,
+                fullSync: { _ in
+                    errno = unsupported
+                    return -1
+                },
+                fallbackSync: { _ in
+                    fsyncCalls += 1
+                    if fsyncCalls == 1 {
+                        errno = EINTR
+                        return -1
+                    }
+                    return 0
+                })
+            #expect(fsyncCalls == 2)
+        }
+
+        // Real I/O errors from F_FULLFSYNC throw without falling back to fsync.
+        var ioFallbackCalls = 0
+        #expect(throws: POSIXError(.EIO)) {
+            try syncFileDescriptor(
+                fd,
+                fullSync: { _ in
+                    errno = EIO
+                    return -1
+                },
+                fallbackSync: { _ in
+                    ioFallbackCalls += 1
+                    return 0
+                })
+        }
+        #expect(ioFallbackCalls == 0)
+
+        // Fallback fsync errors propagate.
+        #expect(throws: POSIXError(.EIO)) {
+            try syncFileDescriptor(
+                fd,
+                fullSync: { _ in
+                    errno = ENOTSUP
+                    return -1
+                },
+                fallbackSync: { _ in
+                    errno = EIO
+                    return -1
+                })
         }
     }
 

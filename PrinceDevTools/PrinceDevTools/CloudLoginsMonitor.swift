@@ -154,7 +154,7 @@ final class CloudLoginsMonitor: NSObject, UNUserNotificationCenterDelegate {
     /// The Logins view's banners, highest priority first (at most two).
     var panelBanners: [Banner] {
         CloudLogins.panelBanners(
-            setAsideFile: coordinator.loadNotice,
+            loadNotice: coordinator.loadNotice,
             saveFailure: coordinator.saveFailure,
             notificationsAreOff: notificationsAreOff,
             isNotificationsBannerDismissed: isNotificationsBannerDismissed)

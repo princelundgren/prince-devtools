@@ -209,6 +209,22 @@ struct PanelSummaryAndTilesTests {
         #expect(twoExpiring[0].text == "2 cloud logins expiring")
         #expect(twoExpiring[0].actionTitle == "Log In")
         #expect(twoExpiring[0].actionLoginIDs == [expiring2.id])
+
+        // Unreadable state file that couldn't be set aside -> red message explaining saves are disabled.
+        let stateFile = URL(fileURLWithPath: "/tmp/cloud-logins.json")
+        let notSetAsideMessages = cloudLoginsMessages(
+            logins: [], now: now, leadTime: lead, runningID: nil, queuedIDs: [], saveFailure: nil,
+            loadNotice: .notSetAside(file: stateFile), locale: locale)
+        #expect(notSetAsideMessages.count == 1)
+        #expect(notSetAsideMessages[0].id == CloudLoginsMessage.unreadableStateID)
+        #expect(notSetAsideMessages[0].tone == .red)
+        #expect(notSetAsideMessages[0].text == "Couldn't read cloud logins")
+        #expect(notSetAsideMessages[0].detail == "Couldn't set the file aside; changes won't be saved in this session.")
+
+        // A file that WAS set aside does not raise a main-panel red attention message.
+        #expect(cloudLoginsMessages(
+            logins: [], now: now, leadTime: lead, runningID: nil, queuedIDs: [], saveFailure: nil,
+            loadNotice: .setAside(backup: stateFile), locale: locale).isEmpty)
     }
 
     // MARK: - Tiles
@@ -329,11 +345,20 @@ struct PanelSummaryAndTilesTests {
         // Banners: capped to 2, highest priority first, PrinceDevTools wording.
         let backup = URL(fileURLWithPath: "/tmp/backup.json")
         let two = panelBanners(
-            setAsideFile: backup, saveFailure: "No space",
+            loadNotice: .setAside(backup: backup), saveFailure: "No space",
             notificationsAreOff: true, isNotificationsBannerDismissed: false)
         #expect(two == [.stateSetAside(backup: backup), .saveFailed(reason: "No space")])
         #expect(two[0].lines[0].contains("PrinceDevTools"))
         #expect(two[1].lines[2].contains("PrinceDevTools"))
+
+        let unreadable = URL(fileURLWithPath: "/tmp/cloud-logins.json")
+        let notSetAside = panelBanners(
+            loadNotice: .notSetAside(file: unreadable), saveFailure: nil,
+            notificationsAreOff: false, isNotificationsBannerDismissed: false)
+        #expect(notSetAside == [.stateNotSetAside(file: unreadable)])
+        #expect(notSetAside[0].actions == [.showInFinder])
+        #expect(notSetAside[0].lines[0].contains("PrinceDevTools"))
+        #expect(notSetAside[0].lines[1].contains("overwritten"))
 
         // NotificationsBannerSighting only counts after permissionRefreshed.
         var sighting = NotificationsBannerSighting()

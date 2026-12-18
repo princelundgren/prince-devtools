@@ -425,13 +425,23 @@ public enum SessionDiscoverer {
             .appendingPathComponent("sessions")
             .appendingPathComponent("\(pid).json")
 
-        let data = readFile(sessionURL) ?? (customConfigDir != nil
-            ? readFile(URL(fileURLWithPath: defaultConfigDir)
-                .appendingPathComponent("sessions")
-                .appendingPathComponent("\(pid).json"))
-            : nil)
-        guard let data,
-              let record = parseClaudeSessionFile(data),
+        let data: Data
+        let resolvedClaudeConfigDir: String?
+        if let primaryData = readFile(sessionURL) {
+            data = primaryData
+            resolvedClaudeConfigDir = customConfigDir
+        } else if customConfigDir != nil,
+                  let fallbackData = readFile(URL(fileURLWithPath: defaultConfigDir)
+                      .appendingPathComponent("sessions")
+                      .appendingPathComponent("\(pid).json"))
+        {
+            data = fallbackData
+            resolvedClaudeConfigDir = nil
+        } else {
+            return nil
+        }
+
+        guard let record = parseClaudeSessionFile(data),
               SessionRestorer.isValidSessionID(record.sessionID, agent: .claude)
         else { return nil }
 
@@ -442,7 +452,7 @@ public enum SessionDiscoverer {
             cwd: record.cwd,
             worktreeRoot: worktree?.root,
             worktreeName: worktree?.name,
-            claudeConfigDir: customConfigDir,
+            claudeConfigDir: resolvedClaudeConfigDir,
             trustAllTools: false,
             title: nil,
             terminal: terminal.terminal,

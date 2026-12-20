@@ -91,8 +91,9 @@ they already run, without maintaining a separate app, sudoers drop-in, or pollin
     (`AutoOff`), battery-check spacing (`BatteryCheck`), guard count (`GuardBook`), boot-session
     check (`BootCheck`, `BootFile`, `BootSession`), IORegistry `SleepDisabled` reader
     (`SleepFlagReader`), `pmset` command builder (`PmsetCommand`), XPC protocol
-    (`KeepAwakeHelperProtocol`), listener code-signing requirement (`ListenerRequirement`), serial
-    call queue (`SerialCallQueue`), and presentation/wording helpers (`KeepAwakeText`).
+    (`KeepAwakeHelperProtocol`), helper service (`HelperService`), listener code-signing
+    requirement (`ListenerRequirement`), serial call queue (`SerialCallQueue`), and
+    presentation/wording helpers (`KeepAwakeText`).
   - `print-keepawake-requirement`: tiny executable in `PrinceDevToolsCore` used by `release.yml` to
     print the exact code-signing requirement the helper compiles, so CI verifies the signed app
     against the same string.
@@ -174,8 +175,9 @@ they already run, without maintaining a separate app, sudoers drop-in, or pollin
 - **`KeepAwakeTests`:** schedule boundaries & DST fall-back/spring-forward, catch-up & override
   holds, duration calculations, battery check spacing, auto-off rules (battery floor + Low Power
   Mode interactions), `Controller` state transitions (toggle, adopt, helper approval, restart
-  resume, crash recovery, update re-registration), `GuardBook`, `BootCheck`, `BootFile`,
-  `ListenerRequirement`, `PmsetCommand`, `SerialCallQueue`, and `KeepAwakeText` wording.
+  resume, crash recovery, update re-registration), `HelperService` (`HelperServiceTests`),
+  `GuardBook`, `BootCheck`, `BootFile`, `ListenerRequirement`, `PmsetCommand`, `SerialCallQueue`,
+  and `KeepAwakeText` wording.
 - **CI / CodeQL:** builds under both Xcode 27.2 (`build-and-test`) and Xcode 26.6 / Swift 6.2
   (`codeql.yml`).
 - **Live macOS checks (before shipping):** register and approve helper in Login Items, verify

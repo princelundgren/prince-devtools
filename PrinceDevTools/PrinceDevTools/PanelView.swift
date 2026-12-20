@@ -92,6 +92,7 @@ struct PanelView: View {
                 Spacer()
                 if !updater.isRelaunchPostponed {
                     Button("View…", action: updater.checkForUpdates)
+                        .disabled(!updater.canCheckForUpdates)
                 }
             }
         }

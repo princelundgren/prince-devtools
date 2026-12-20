@@ -155,3 +155,17 @@ final class StatusItemController: NSObject {
         return image
     }
 }
+
+extension StatusItemController: NSMenuItemValidation {
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        guard menuItem.action == #selector(menuItemChosen),
+              menuItems.indices.contains(menuItem.tag)
+        else { return true }
+        switch menuItems[menuItem.tag] {
+        case .installUpdate, .checkForUpdates:
+            return updater.canCheckForUpdates
+        case .logInToDue, .settings, .quit, .separator:
+            return true
+        }
+    }
+}

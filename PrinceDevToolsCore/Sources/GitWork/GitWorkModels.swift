@@ -20,6 +20,14 @@ public struct GitWorkSettings: Equatable, Sendable, Codable {
         self.checkOtherBranches = checkOtherBranches
     }
 
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            rootFolders: try container.decodeIfPresent([String].self, forKey: .rootFolders) ?? [],
+            maxDepth: try container.decodeIfPresent(Int.self, forKey: .maxDepth) ?? Self.defaultMaxDepth,
+            checkOtherBranches: try container.decodeIfPresent(Bool.self, forKey: .checkOtherBranches) ?? true)
+    }
+
     public var clampedMaxDepth: Int {
         Self.clampDepth(maxDepth)
     }

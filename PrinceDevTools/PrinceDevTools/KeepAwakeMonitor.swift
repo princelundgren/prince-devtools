@@ -245,7 +245,7 @@ final class KeepAwakeMonitor {
             if notice == .couldNotChange {
                 changeFailed = true
             }
-            Task { await Self.postNotification(notice) }
+            Task { await SystemNotifier.postKeepAwakeNotice(notice) }
         case .requestNotificationAuthorization:
             guard !hasRequestedNotificationAuth else { return }
             hasRequestedNotificationAuth = true
@@ -392,16 +392,5 @@ final class KeepAwakeMonitor {
             return
         }
         send(.willPowerOff(bootSession: bootSession))
-    }
-
-    private static func postNotification(_ notice: Notice) async {
-        let model = KeepAwakeText.notificationContent(for: notice)
-        let content = UNMutableNotificationContent()
-        content.title = model.title
-        content.body = model.body
-        content.sound = .default
-        content.categoryIdentifier = model.categoryIdentifier
-        let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
-        try? await UNUserNotificationCenter.current().add(request)
     }
 }

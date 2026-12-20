@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import Observation
+import os
 import PullRequests
 
 /// AppKit/Observation bridge for the Pull Requests tool: persists settings in `UserDefaults`,
@@ -10,6 +11,7 @@ import PullRequests
 @Observable
 final class PullRequestsMonitor {
     private static let settingsKey = "pullRequestsSettings"
+    private static let logger = Logger(subsystem: "com.princelundgren.princedevtools", category: "PullRequests")
 
     private let defaults: UserDefaults
     private let engine: PullRequestsEngine
@@ -151,16 +153,26 @@ final class PullRequestsMonitor {
     }
 
     private static func loadSettings(from defaults: UserDefaults) -> PullRequestsSettings {
-        guard let data = defaults.data(forKey: settingsKey),
-              let decoded = try? JSONDecoder().decode(PullRequestsSettings.self, from: data)
-        else {
+        guard let stored = defaults.object(forKey: settingsKey) else {
             return PullRequestsSettings()
         }
-        return decoded.clamped
+        guard let data = stored as? Data else {
+            logger.error("Couldn't decode saved \(settingsKey, privacy: .public): stored value is not Data")
+            return PullRequestsSettings()
+        }
+        do {
+            return try JSONDecoder().decode(PullRequestsSettings.self, from: data)
+        } catch {
+            logger.error("Couldn't decode saved \(settingsKey, privacy: .public): \(error.localizedDescription, privacy: .public)")
+            return PullRequestsSettings()
+        }
     }
 
     private func saveSettings(_ settings: PullRequestsSettings) {
-        guard let data = try? JSONEncoder().encode(settings) else { return }
-        defaults.set(data, forKey: Self.settingsKey)
+        do {
+            defaults.set(try JSONEncoder().encode(settings), forKey: Self.settingsKey)
+        } catch {
+            Self.logger.error("Couldn't save \(Self.settingsKey, privacy: .public): \(error.localizedDescription, privacy: .public)")
+        }
     }
 }

@@ -3,6 +3,7 @@ import AppKit
 import Darwin
 import Foundation
 import Observation
+import os
 
 /// Manages subprocess-free Agent Watcher discovery, event-driven filesystem + process-exit
 /// watching (zero background polling timer), persisted settings, and user-initiated focus actions.
@@ -11,6 +12,7 @@ import Observation
 final class AgentWatcherMonitor {
     private static let settingsKey = "agentWatcherSettings"
     private static let debounceNanoseconds: UInt64 = 250_000_000
+    private static let logger = Logger(subsystem: "com.princelundgren.princedevtools", category: "AgentWatcher")
 
     private let source: AgentDiscoverySource
     private let defaults: UserDefaults
@@ -352,16 +354,27 @@ final class AgentWatcherMonitor {
     }
 
     private func saveSettings() {
-        if let data = try? JSONEncoder().encode(settings) {
-            defaults.set(data, forKey: Self.settingsKey)
+        do {
+            defaults.set(try JSONEncoder().encode(settings), forKey: Self.settingsKey)
+        } catch {
+            Self.logger.error("Couldn't save \(Self.settingsKey, privacy: .public): \(error.localizedDescription, privacy: .public)")
         }
     }
 
     private static func loadSettings(from defaults: UserDefaults) -> AgentWatcherSettings {
-        guard let data = defaults.data(forKey: settingsKey),
-              let decoded = try? JSONDecoder().decode(AgentWatcherSettings.self, from: data)
-        else { return .default }
-        return decoded
+        guard let stored = defaults.object(forKey: settingsKey) else {
+            return .default
+        }
+        guard let data = stored as? Data else {
+            logger.error("Couldn't decode saved \(settingsKey, privacy: .public): stored value is not Data")
+            return .default
+        }
+        do {
+            return try JSONDecoder().decode(AgentWatcherSettings.self, from: data)
+        } catch {
+            logger.error("Couldn't decode saved \(settingsKey, privacy: .public): \(error.localizedDescription, privacy: .public)")
+            return .default
+        }
     }
 }
 

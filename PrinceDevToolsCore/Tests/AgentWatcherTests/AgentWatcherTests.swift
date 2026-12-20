@@ -521,6 +521,36 @@ struct AgentWatcherTests {
         }
     }
 
+    @Test("AgentWatcherSettings decodes partial JSON preserving present fields, defaults missing keys, round-trips, and rejects wrong types")
+    func settingsPartialDecodeAndRoundTrip() throws {
+        let partial = Data("""
+        {
+          "showMenuBarAttention": false,
+          "extraClaudeConfigDirs": ["/Users/example/.claude-alt"]
+        }
+        """.utf8)
+        let decoded = try JSONDecoder().decode(AgentWatcherSettings.self, from: partial)
+        #expect(decoded.showMenuBarAttention == false)
+        #expect(decoded.herdrAppPathOverride == "")
+        #expect(decoded.extraClaudeConfigDirs == ["/Users/example/.claude-alt"])
+
+        let empty = try JSONDecoder().decode(AgentWatcherSettings.self, from: Data("{}".utf8))
+        #expect(empty == .default)
+
+        let full = AgentWatcherSettings(
+            showMenuBarAttention: false,
+            herdrAppPathOverride: "/Users/example/bin/herdr-app",
+            extraClaudeConfigDirs: ["/Users/example/.claude-work"])
+        let encoded = try JSONEncoder().encode(full)
+        let roundTripped = try JSONDecoder().decode(AgentWatcherSettings.self, from: encoded)
+        #expect(roundTripped == full)
+
+        let badType = Data(#"{"showMenuBarAttention": "yes"}"#.utf8)
+        #expect(throws: DecodingError.self) {
+            _ = try JSONDecoder().decode(AgentWatcherSettings.self, from: badType)
+        }
+    }
+
     private func makeSession(id: String, title: String, state: AgentState, message: String?) -> AgentSession {
         AgentSession(
             id: id,

@@ -127,6 +127,14 @@ public struct AgentWatcherSettings: Codable, Equatable, Sendable {
         self.herdrAppPathOverride = herdrAppPathOverride
         self.extraClaudeConfigDirs = extraClaudeConfigDirs
     }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            showMenuBarAttention: try container.decodeIfPresent(Bool.self, forKey: .showMenuBarAttention) ?? Self.default.showMenuBarAttention,
+            herdrAppPathOverride: try container.decodeIfPresent(String.self, forKey: .herdrAppPathOverride) ?? Self.default.herdrAppPathOverride,
+            extraClaudeConfigDirs: try container.decodeIfPresent([String].self, forKey: .extraClaudeConfigDirs) ?? Self.default.extraClaudeConfigDirs)
+    }
 }
 
 public enum AgentWatcherTone: Equatable, Sendable {

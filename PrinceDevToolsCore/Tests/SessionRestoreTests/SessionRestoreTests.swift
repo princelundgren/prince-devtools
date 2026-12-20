@@ -55,6 +55,16 @@ struct SessionRestoreTests {
         #expect(SessionDiscoverer.classifyProcessName("1.2") == nil)
     }
 
+    @Test func classifiesAgyRenamedByItsUpdater() {
+        #expect(SessionDiscoverer.classifyProcessName("agy.1797000000.old") == .antigravity)
+        #expect(SessionDiscoverer.classifyProcessName("agy.old") == nil)
+        #expect(SessionDiscoverer.classifyProcessName("agy..old") == nil)
+        #expect(SessionDiscoverer.classifyProcessName("agy.backup.old") == nil)
+        #expect(SessionDiscoverer.classifyProcessName("agy.1797000000.log") == nil)
+        #expect(SessionDiscoverer.classifyProcessName("agy.1797000000.old.bak") == nil)
+        #expect(SessionDiscoverer.classifyProcessName("foo.1797000000.old") == nil)
+    }
+
     @Test func parsesClaudeWorktreePath() {
         let wt = SessionDiscoverer.parseClaudeWorktree(
             cwd: "/Users/dev/src/app/.claude/worktrees/fix-login")

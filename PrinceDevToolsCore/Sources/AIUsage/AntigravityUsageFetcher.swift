@@ -84,23 +84,41 @@ public struct AntigravityUsageFetcher: Sendable {
             return await fetchRemoteFile(credentialsURL: credsURL, account: account)
         }
 
+        var authFailure: AntigravityUsageFetchOutcome?
+
         // 2. Default auto-discovered account: try default oauth_creds.json only when it yields a valid token.
         if let credsURL = resolveOAuthCredentialsURL(sourcePath: nil),
            let data = AIUsageSafeIO.readRegularFile(at: credsURL),
            let creds = try? JSONDecoder().decode(OAuthCredentialsFile.self, from: data),
            let accessToken = AIUsageSafeIO.sanitizeHeaderToken(creds.resolvedAccessToken)
         {
-            return await fetchRemote(
+            let outcome = await fetchRemote(
                 accessToken: accessToken,
                 storedProjectID: creds.resolvedProjectID,
                 email: creds.resolvedEmail,
                 account: account)
+            switch outcome {
+            case .needsSignIn:
+                authFailure = outcome
+            case .loaded, .notConfigured, .needsKeychainAccess, .error:
+                return outcome
+            }
         }
 
         // 3. Default auto-discovered account: read `agy` OAuth credentials from macOS Keychain.
         switch await keychainReader(allowKeychainInteraction) {
         case .credentials(let accessToken, let email):
-            return await fetchRemote(accessToken: accessToken, storedProjectID: nil, email: email, account: account)
+            let outcome = await fetchRemote(
+                accessToken: accessToken,
+                storedProjectID: nil,
+                email: email,
+                account: account)
+            switch outcome {
+            case .needsSignIn:
+                authFailure = outcome
+            case .loaded, .notConfigured, .needsKeychainAccess, .error:
+                return outcome
+            }
         case .interactionRequired:
             return .needsKeychainAccess
         case .notFound:
@@ -109,10 +127,16 @@ public struct AntigravityUsageFetcher: Sendable {
 
         // 4. Fallback: probe locally running Antigravity Desktop loopback ports.
         let endpoints = localEndpointDiscovery()
-        guard !endpoints.isEmpty else {
-            return .notConfigured
+        if !endpoints.isEmpty {
+            let outcome = await fetchFromLocalEndpoints(endpoints, account: account)
+            switch outcome {
+            case .notConfigured:
+                break
+            case .loaded, .needsKeychainAccess, .needsSignIn, .error:
+                return outcome
+            }
         }
-        return await fetchFromLocalEndpoints(endpoints, account: account)
+        return authFailure ?? .notConfigured
     }
 
     // MARK: - Remote OAuth path

@@ -1,7 +1,19 @@
 import CCloudLoginsSQLite
 import Foundation
+import Synchronization
 import Testing
 @testable import AIUsage
+
+private final class AntigravityCallLog: Sendable {
+    struct State: Sendable {
+        var authHeaders: [String] = []
+        var keychainCalls: [Bool] = []
+        var loopbackDiscoveryCount = 0
+        var loopbackRequestCount = 0
+    }
+
+    let state = Mutex(State())
+}
 
 private struct FakeTransport: AIUsageHTTPTransport {
     let handler: @Sendable (URLRequest) async throws -> (Data, HTTPURLResponse)
@@ -379,6 +391,273 @@ struct AIUsageTests {
         #expect(Int(snapshot.windows[2].usedPercent.rounded()) == 100)
     }
 
+    @Test("Antigravity falls back to Keychain when default oauth_creds.json token is rejected")
+    func antigravityFallsBackFromRejectedFileToKeychain() async throws {
+        let tempHome = try makeTempHomeWithAntigravityCreds(accessToken: "stale-file-token", email: "stale@example.com")
+        defer { try? FileManager.default.removeItem(at: tempHome) }
+
+        let log = AntigravityCallLog()
+        let fetcher = makeAntigravityFetcher(
+            homeDirectory: tempHome,
+            log: log,
+            keychain: .credentials(accessToken: "valid-keychain-token", email: "dev@example.com"),
+            remote: { request in
+                if request.value(forHTTPHeaderField: "Authorization") == "Bearer stale-file-token" {
+                    return (Data(), makeHTTPResponse(url: request.url!, statusCode: 401))
+                }
+                return Self.makeAntigravityRemoteSuccess(for: request)
+            })
+
+        let account = AIAccountConfig(provider: .antigravity, label: "Default", isAutoDiscovered: true)
+        let outcome = await fetcher.fetch(account: account)
+
+        guard case .loaded(let snapshot) = outcome else {
+            Issue.record("Expected loaded snapshot from Keychain fallback, got \(outcome)")
+            return
+        }
+        #expect(snapshot.accountEmail == "dev@example.com")
+        #expect(snapshot.planName == "Google AI Pro")
+        #expect(snapshot.windows.count == 1)
+        #expect(Int(snapshot.windows[0].usedPercent.rounded()) == 20)
+
+        let recorded = log.state.withLock { $0 }
+        #expect(recorded.keychainCalls == [false])
+        #expect(recorded.loopbackDiscoveryCount == 0)
+        #expect(recorded.loopbackRequestCount == 0)
+        #expect(recorded.authHeaders.first == "Bearer stale-file-token")
+        #expect(recorded.authHeaders.contains("Bearer valid-keychain-token"))
+    }
+
+    @Test("Antigravity reports needsSignIn when default oauth_creds.json and Keychain tokens are rejected")
+    func antigravityReportsNeedsSignInWhenAllSourcesFail() async throws {
+        let tempHome = try makeTempHomeWithAntigravityCreds(accessToken: "stale-file-token")
+        defer { try? FileManager.default.removeItem(at: tempHome) }
+        let account = AIAccountConfig(provider: .antigravity, label: "Default", isAutoDiscovered: true)
+
+        let logBoth = AntigravityCallLog()
+        let bothRejected = makeAntigravityFetcher(
+            homeDirectory: tempHome,
+            log: logBoth,
+            keychain: .credentials(accessToken: "stale-keychain-token", email: nil),
+            remote: { request in
+                let status = request.value(forHTTPHeaderField: "Authorization") == "Bearer stale-file-token" ? 403 : 401
+                return (Data(), makeHTTPResponse(url: request.url!, statusCode: status))
+            })
+
+        #expect(await bothRejected.fetch(account: account) == .needsSignIn("Sign in to Antigravity again."))
+        let bothRecorded = logBoth.state.withLock { $0 }
+        #expect(bothRecorded.authHeaders == ["Bearer stale-file-token", "Bearer stale-keychain-token"])
+        #expect(bothRecorded.keychainCalls == [false])
+        #expect(bothRecorded.loopbackDiscoveryCount == 1)
+
+        // Rejected on fetchAvailableModels + no Keychain + failing loopback must still report .needsSignIn, not .notConfigured.
+        let logFailingLoopback = AntigravityCallLog()
+        let failingLoopback = makeAntigravityFetcher(
+            homeDirectory: tempHome,
+            log: logFailingLoopback,
+            endpoints: [AntigravityLocalEndpoint(port: 43129, csrfToken: "tok")],
+            remote: { request in
+                let urlStr = request.url?.absoluteString ?? ""
+                if urlStr.contains("loadCodeAssist") {
+                    return (Data(#"{"cloudaicompanionProject":"proj-1"}"#.utf8), makeHTTPResponse(url: request.url!, statusCode: 200))
+                }
+                if urlStr.contains("retrieveUserQuotaSummary") {
+                    return (Data(), makeHTTPResponse(url: request.url!, statusCode: 503))
+                }
+                return (Data(), makeHTTPResponse(url: request.url!, statusCode: 403))
+            })
+
+        #expect(await failingLoopback.fetch(account: account) == .needsSignIn("Sign in to Antigravity again."))
+        let failingRecorded = logFailingLoopback.state.withLock { $0 }
+        #expect(failingRecorded.keychainCalls == [false])
+        #expect(failingRecorded.loopbackDiscoveryCount == 1)
+        #expect(failingRecorded.loopbackRequestCount == 1)
+
+        // Keychain-only (no oauth_creds.json) rejected + failing loopback must also report .needsSignIn.
+        let emptyHome = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let logKeychainOnly = AntigravityCallLog()
+        let keychainOnly = makeAntigravityFetcher(
+            homeDirectory: emptyHome,
+            log: logKeychainOnly,
+            keychain: .credentials(accessToken: "stale-keychain-token", email: nil),
+            endpoints: [AntigravityLocalEndpoint(port: 43130, csrfToken: "tok")],
+            remote: { request in (Data(), makeHTTPResponse(url: request.url!, statusCode: 401)) })
+
+        #expect(await keychainOnly.fetch(account: account) == .needsSignIn("Sign in to Antigravity again."))
+        let keychainOnlyRecorded = logKeychainOnly.state.withLock { $0 }
+        #expect(keychainOnlyRecorded.authHeaders == ["Bearer stale-keychain-token"])
+        #expect(keychainOnlyRecorded.keychainCalls == [false])
+        #expect(keychainOnlyRecorded.loopbackDiscoveryCount == 1)
+        #expect(keychainOnlyRecorded.loopbackRequestCount == 1)
+    }
+
+    @Test("Antigravity surfaces needsKeychainAccess when default oauth_creds.json is rejected and Keychain needs approval")
+    func antigravitySurfacesNeedsKeychainAccessAfterRejectedFile() async throws {
+        let tempHome = try makeTempHomeWithAntigravityCreds(accessToken: "stale-file-token")
+        defer { try? FileManager.default.removeItem(at: tempHome) }
+
+        let log = AntigravityCallLog()
+        let fetcher = makeAntigravityFetcher(
+            homeDirectory: tempHome,
+            log: log,
+            keychain: .interactionRequired,
+            remote: { request in (Data(), makeHTTPResponse(url: request.url!, statusCode: 401)) })
+
+        let account = AIAccountConfig(provider: .antigravity, label: "Default", isAutoDiscovered: true)
+        #expect(await fetcher.fetch(account: account) == .needsKeychainAccess)
+        #expect(await fetcher.fetch(account: account, allowKeychainInteraction: true) == .needsKeychainAccess)
+
+        let recorded = log.state.withLock { $0 }
+        #expect(recorded.authHeaders == ["Bearer stale-file-token", "Bearer stale-file-token"])
+        #expect(recorded.keychainCalls == [false, true])
+        #expect(recorded.loopbackDiscoveryCount == 0)
+    }
+
+    @Test("Antigravity falls back to local loopback when remote tokens are rejected")
+    func antigravityFallsBackToLoopbackAfterAuthFailure() async throws {
+        let tempHome = try makeTempHomeWithAntigravityCreds(accessToken: "stale-file-token")
+        defer { try? FileManager.default.removeItem(at: tempHome) }
+        let account = AIAccountConfig(provider: .antigravity, label: "Default", isAutoDiscovered: true)
+
+        let logFile = AntigravityCallLog()
+        let fileToLoopback = makeAntigravityFetcher(
+            homeDirectory: tempHome,
+            log: logFile,
+            endpoints: [AntigravityLocalEndpoint(port: 43125, csrfToken: "loop-csrf")],
+            remote: { request in (Data(), makeHTTPResponse(url: request.url!, statusCode: 401)) },
+            loopback: { request in Self.makeAntigravityLoopbackSuccess(for: request) })
+
+        guard case .loaded(let fileSnapshot) = await fileToLoopback.fetch(account: account) else {
+            Issue.record("Expected loaded snapshot from loopback fallback after rejected file")
+            return
+        }
+        #expect(fileSnapshot.accountEmail == "loopback@example.com")
+        #expect(Int(fileSnapshot.windows[0].usedPercent.rounded()) == 60)
+        #expect(logFile.state.withLock { $0.authHeaders } == ["Bearer stale-file-token"])
+        #expect(logFile.state.withLock { $0.keychainCalls } == [false])
+        #expect(logFile.state.withLock { $0.loopbackDiscoveryCount } == 1)
+
+        let emptyHome = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let logKeychain = AntigravityCallLog()
+        let keychainToLoopback = makeAntigravityFetcher(
+            homeDirectory: emptyHome,
+            log: logKeychain,
+            keychain: .credentials(accessToken: "stale-keychain-token", email: nil),
+            endpoints: [AntigravityLocalEndpoint(port: 43126, csrfToken: "loop-csrf")],
+            remote: { request in (Data(), makeHTTPResponse(url: request.url!, statusCode: 401)) },
+            loopback: { request in Self.makeAntigravityLoopbackSuccess(for: request) })
+
+        guard case .loaded(let keychainSnapshot) = await keychainToLoopback.fetch(account: account) else {
+            Issue.record("Expected loaded snapshot from loopback fallback after rejected Keychain")
+            return
+        }
+        #expect(keychainSnapshot.accountEmail == "loopback@example.com")
+        #expect(logKeychain.state.withLock { $0.authHeaders } == ["Bearer stale-keychain-token"])
+        #expect(logKeychain.state.withLock { $0.loopbackDiscoveryCount } == 1)
+    }
+
+    @Test("Antigravity uses valid default oauth_creds.json without touching Keychain or loopback")
+    func antigravityValidFileSkipsKeychainAndLoopback() async throws {
+        let tempHome = try makeTempHomeWithAntigravityCreds(accessToken: "valid-file-token", email: "file@example.com")
+        defer { try? FileManager.default.removeItem(at: tempHome) }
+
+        let log = AntigravityCallLog()
+        let fetcher = makeAntigravityFetcher(
+            homeDirectory: tempHome,
+            log: log,
+            remote: { request in Self.makeAntigravityRemoteSuccess(for: request) })
+
+        let account = AIAccountConfig(provider: .antigravity, label: "Default", isAutoDiscovered: true)
+        guard case .loaded(let snapshot) = await fetcher.fetch(account: account) else {
+            Issue.record("Expected loaded snapshot from oauth_creds.json")
+            return
+        }
+        #expect(snapshot.accountEmail == "file@example.com")
+        let recorded = log.state.withLock { $0 }
+        #expect(recorded.keychainCalls.isEmpty)
+        #expect(recorded.loopbackDiscoveryCount == 0)
+        #expect(recorded.loopbackRequestCount == 0)
+    }
+
+    @Test("Antigravity does not fall back on non-auth errors or explicit custom sourcePath")
+    func antigravityNoFallbackOnTransientErrorOrCustomPath() async throws {
+        let tempHome = try makeTempHomeWithAntigravityCreds(accessToken: "file-token")
+        defer { try? FileManager.default.removeItem(at: tempHome) }
+
+        let logTransient = AntigravityCallLog()
+        let transientFetcher = makeAntigravityFetcher(
+            homeDirectory: tempHome,
+            log: logTransient,
+            keychain: .credentials(accessToken: "valid-keychain-token", email: nil),
+            remote: { request in (Data(), makeHTTPResponse(url: request.url!, statusCode: 500)) })
+
+        let defaultAccount = AIAccountConfig(provider: .antigravity, label: "Default", isAutoDiscovered: true)
+        #expect(await transientFetcher.fetch(account: defaultAccount) == .error("Antigravity API returned HTTP 500."))
+        #expect(logTransient.state.withLock { $0.keychainCalls.isEmpty })
+        #expect(logTransient.state.withLock { $0.loopbackDiscoveryCount == 0 })
+
+        let logKeychainTransient = AntigravityCallLog()
+        let keychainTransientFetcher = makeAntigravityFetcher(
+            homeDirectory: tempHome,
+            log: logKeychainTransient,
+            keychain: .credentials(accessToken: "valid-keychain-token", email: nil),
+            endpoints: [AntigravityLocalEndpoint(port: 43127, csrfToken: "loop-csrf")],
+            remote: { request in
+                let status = request.value(forHTTPHeaderField: "Authorization") == "Bearer file-token" ? 401 : 500
+                return (Data(), makeHTTPResponse(url: request.url!, statusCode: status))
+            },
+            loopback: { request in Self.makeAntigravityLoopbackSuccess(for: request) })
+
+        #expect(await keychainTransientFetcher.fetch(account: defaultAccount) == .error("Antigravity API returned HTTP 500."))
+        let keychainTransientRecorded = logKeychainTransient.state.withLock { $0 }
+        #expect(keychainTransientRecorded.keychainCalls == [false])
+        #expect(keychainTransientRecorded.loopbackDiscoveryCount == 0)
+
+        let customFile = tempHome.appendingPathComponent("custom-oauth.json")
+        try Data(#"{"access_token":"custom-stale-token"}"#.utf8).write(to: customFile)
+        let logCustom = AntigravityCallLog()
+        let customFetcher = makeAntigravityFetcher(
+            homeDirectory: tempHome,
+            log: logCustom,
+            keychain: .credentials(accessToken: "valid-keychain-token", email: nil),
+            remote: { request in (Data(), makeHTTPResponse(url: request.url!, statusCode: 401)) })
+
+        let customAccount = AIAccountConfig(
+            provider: .antigravity,
+            label: "Custom",
+            isAutoDiscovered: false,
+            sourcePath: customFile.path)
+        #expect(await customFetcher.fetch(account: customAccount) == .needsSignIn("Sign in to Antigravity again."))
+        let customRecorded = logCustom.state.withLock { $0 }
+        #expect(customRecorded.authHeaders == ["Bearer custom-stale-token"])
+        #expect(customRecorded.keychainCalls.isEmpty)
+        #expect(customRecorded.loopbackDiscoveryCount == 0)
+    }
+
+    @Test("Antigravity reports notConfigured when no credential source is available")
+    func antigravityReportsNotConfiguredWhenNoSourceExists() async {
+        let emptyHome = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let account = AIAccountConfig(provider: .antigravity, label: "Default", isAutoDiscovered: true)
+
+        let logEmpty = AntigravityCallLog()
+        let noSources = makeAntigravityFetcher(
+            homeDirectory: emptyHome,
+            log: logEmpty,
+            remote: { req in (Data(), makeHTTPResponse(url: req.url!, statusCode: 500)) })
+        #expect(await noSources.fetch(account: account) == .notConfigured)
+        #expect(logEmpty.state.withLock { $0.authHeaders.isEmpty })
+        #expect(logEmpty.state.withLock { $0.loopbackDiscoveryCount } == 1)
+
+        let logFailingLoopback = AntigravityCallLog()
+        let failingLoopback = makeAntigravityFetcher(
+            homeDirectory: emptyHome,
+            log: logFailingLoopback,
+            endpoints: [AntigravityLocalEndpoint(port: 43131, csrfToken: "tok")],
+            remote: { req in (Data(), makeHTTPResponse(url: req.url!, statusCode: 500)) })
+        #expect(await failingLoopback.fetch(account: account) == .notConfigured)
+        #expect(logFailingLoopback.state.withLock { $0.loopbackRequestCount } == 1)
+    }
+
     // MARK: - Settings & Text
 
     @Test("Settings clamp thresholds and keep critical >= warning")
@@ -633,6 +912,62 @@ struct AIUsageTests {
     }
 
     // MARK: - Helpers
+
+    private func makeAntigravityFetcher(
+        homeDirectory: URL,
+        log: AntigravityCallLog,
+        keychain: AntigravityKeychainLookup = .notFound,
+        endpoints: [AntigravityLocalEndpoint] = [],
+        remote: @escaping @Sendable (URLRequest) -> (Data, HTTPURLResponse),
+        loopback: @escaping @Sendable (URLRequest) -> (Data, HTTPURLResponse) = { req in
+            (Data(), makeHTTPResponse(url: req.url!, statusCode: 500))
+        }
+    ) -> AntigravityUsageFetcher {
+        AntigravityUsageFetcher(
+            remoteTransport: FakeTransport { request in
+                log.state.withLock { $0.authHeaders.append(request.value(forHTTPHeaderField: "Authorization") ?? "") }
+                return remote(request)
+            },
+            loopbackTransport: FakeTransport { request in
+                log.state.withLock { $0.loopbackRequestCount += 1 }
+                return loopback(request)
+            },
+            localEndpointDiscovery: {
+                log.state.withLock { $0.loopbackDiscoveryCount += 1 }
+                return endpoints
+            },
+            keychainReader: { allowInteraction in
+                log.state.withLock { $0.keychainCalls.append(allowInteraction) }
+                return keychain
+            },
+            homeDirectory: homeDirectory)
+    }
+
+    private func makeTempHomeWithAntigravityCreds(accessToken: String, email: String? = nil) throws -> URL {
+        let tempHome = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let credsDir = tempHome
+            .appendingPathComponent(".gemini", isDirectory: true)
+            .appendingPathComponent("antigravity", isDirectory: true)
+        try FileManager.default.createDirectory(at: credsDir, withIntermediateDirectories: true)
+        var payload: [String: String] = ["access_token": accessToken]
+        if let email { payload["email"] = email }
+        try JSONSerialization.data(withJSONObject: payload).write(to: credsDir.appendingPathComponent("oauth_creds.json"))
+        return tempHome
+    }
+
+    private static func makeAntigravityRemoteSuccess(for request: URLRequest) -> (Data, HTTPURLResponse) {
+        if request.url?.absoluteString.contains("loadCodeAssist") == true {
+            return (Data(#"{"cloudaicompanionProject":"proj-1","paidTier":{"name":"Google AI Pro"}}"#.utf8),
+                    makeHTTPResponse(url: request.url!, statusCode: 200))
+        }
+        let summary = #"{"groups":[{"displayName":"Gemini Models","buckets":[{"bucketId":"gemini-5h","window":"5h","remainingFraction":0.80}]}]}"#
+        return (Data(summary.utf8), makeHTTPResponse(url: request.url!, statusCode: 200))
+    }
+
+    private static func makeAntigravityLoopbackSuccess(for request: URLRequest) -> (Data, HTTPURLResponse) {
+        let payload = #"{"userStatus":{"email":"loopback@example.com","cascadeModelConfigData":{"clientModelConfigs":[{"label":"Gemini 4","modelOrAlias":{"model":"gemini-4"},"quotaInfo":{"remainingFraction":0.40}}]}}}"#
+        return (Data(payload.utf8), makeHTTPResponse(url: request.url!, statusCode: 200))
+    }
 
     private func createKiroTestDB(at url: URL, tokenJSON: String, profileJSON: String) throws {
         var db: OpaquePointer?

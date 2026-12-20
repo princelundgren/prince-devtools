@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import Testing
 @testable import GitWork
@@ -374,5 +375,296 @@ struct GitWorkScannerAndDiscoveryTests {
         } catch is CancellationError {
             // Expected
         }
+    }
+
+    @Test("LiveGitCommandRunner returns on timeout even when a grandchild keeps stdout and stderr open")
+    func runnerReturnsOnTimeoutWhenGrandchildKeepsPipesOpen() async throws {
+        let pidFile = FileManager.default.temporaryDirectory
+            .appendingPathComponent("gitwork-grandchild-timeout-\(UUID().uuidString).pid")
+        let tmpPidFile = pidFile.appendingPathExtension("tmp")
+        defer {
+            if let pid = Self.readPID(from: pidFile) {
+                _ = Darwin.kill(pid, SIGKILL)
+            }
+            try? FileManager.default.removeItem(at: pidFile)
+            try? FileManager.default.removeItem(at: tmpPidFile)
+        }
+
+        let runner = LiveGitCommandRunner(executablePath: "/bin/sh")
+        let start = ContinuousClock.now
+        let runTask = Task {
+            try await runner.run(
+                arguments: [
+                    "-c",
+                    "/bin/sh -c 'trap \"\" TERM; echo $$ > \"$1.tmp\" && mv \"$1.tmp\" \"$1\"; exec /bin/sleep 6' sh \"$1\" & until [ -f \"$1\" ]; do /bin/sleep 0.01; done; exec /bin/sleep 6",
+                    "sh",
+                    pidFile.path
+                ],
+                timeout: .milliseconds(500))
+        }
+        let watchdog = Task {
+            do {
+                try await Task.sleep(for: .seconds(3))
+            } catch {
+                return
+            }
+            if let pid = Self.readPID(from: pidFile) {
+                _ = Darwin.kill(pid, SIGKILL)
+            }
+            runTask.cancel()
+        }
+        defer { watchdog.cancel() }
+
+        let result = try await runTask.value
+        let elapsed = ContinuousClock.now - start
+
+        #expect(result.timedOut)
+        #expect(!result.succeeded)
+        #expect(elapsed < .seconds(2.5))
+        let grandchildPID = try #require(Self.readPID(from: pidFile))
+        #expect(Darwin.kill(grandchildPID, 0) == 0, "Expected grandchild to still hold pipes open when runner returned")
+    }
+
+    @Test("LiveGitCommandRunner returns on timeout when child exits before a grandchild closes pipes")
+    func runnerReturnsOnTimeoutWhenChildExitsBeforeGrandchildClosesPipes() async throws {
+        let pidFile = FileManager.default.temporaryDirectory
+            .appendingPathComponent("gitwork-grandchild-exit-\(UUID().uuidString).pid")
+        let tmpPidFile = pidFile.appendingPathExtension("tmp")
+        defer {
+            if let pid = Self.readPID(from: pidFile) {
+                _ = Darwin.kill(pid, SIGKILL)
+            }
+            try? FileManager.default.removeItem(at: pidFile)
+            try? FileManager.default.removeItem(at: tmpPidFile)
+        }
+
+        let runner = LiveGitCommandRunner(executablePath: "/bin/sh")
+        let start = ContinuousClock.now
+        let runTask = Task {
+            try await runner.run(
+                arguments: [
+                    "-c",
+                    "/bin/sleep 6 & echo $! > \"$1.tmp\" && mv \"$1.tmp\" \"$1\"; printf 'before-exit'",
+                    "sh",
+                    pidFile.path
+                ],
+                timeout: .milliseconds(300))
+        }
+        let watchdog = Task {
+            do {
+                try await Task.sleep(for: .seconds(2.5))
+            } catch {
+                return
+            }
+            if let pid = Self.readPID(from: pidFile) {
+                _ = Darwin.kill(pid, SIGKILL)
+            }
+            runTask.cancel()
+        }
+        defer { watchdog.cancel() }
+
+        let result = try await runTask.value
+        let elapsed = ContinuousClock.now - start
+
+        #expect(result.timedOut)
+        #expect(!result.succeeded)
+        #expect(result.stdout == "before-exit")
+        #expect(elapsed < .seconds(2))
+        let grandchildPID = try #require(Self.readPID(from: pidFile))
+        #expect(Darwin.kill(grandchildPID, 0) == 0, "Expected grandchild to still hold pipes open when runner returned")
+    }
+
+    @Test("LiveGitCommandRunner returns promptly with bounded memory when a grandchild writes continuously")
+    func runnerReturnsOnTimeoutWhenGrandchildContinuouslyWritesToPipes() async throws {
+        let pidFile = FileManager.default.temporaryDirectory
+            .appendingPathComponent("gitwork-grandchild-noisy-\(UUID().uuidString).pid")
+        let tmpPidFile = pidFile.appendingPathExtension("tmp")
+        defer {
+            if let pid = Self.readPID(from: pidFile) {
+                _ = Darwin.kill(pid, SIGKILL)
+            }
+            try? FileManager.default.removeItem(at: pidFile)
+            try? FileManager.default.removeItem(at: tmpPidFile)
+        }
+
+        let runner = LiveGitCommandRunner(executablePath: "/bin/sh")
+        let start = ContinuousClock.now
+        let runTask = Task {
+            try await runner.run(
+                arguments: [
+                    "-c",
+                    "/bin/sh -c 'trap \"\" TERM; echo $$ > \"$1.tmp\" && mv \"$1.tmp\" \"$1\"; exec /usr/bin/yes' sh \"$1\" & until [ -f \"$1\" ]; do /bin/sleep 0.01; done; exec /bin/sleep 6",
+                    "sh",
+                    pidFile.path
+                ],
+                timeout: .milliseconds(350))
+        }
+        let watchdog = Task {
+            do {
+                try await Task.sleep(for: .seconds(2.5))
+            } catch {
+                return
+            }
+            if let pid = Self.readPID(from: pidFile) {
+                _ = Darwin.kill(pid, SIGKILL)
+            }
+            runTask.cancel()
+        }
+        defer { watchdog.cancel() }
+
+        let result = try await runTask.value
+        let elapsed = ContinuousClock.now - start
+
+        #expect(result.timedOut)
+        #expect(!result.succeeded)
+        #expect(elapsed < .seconds(2))
+        #expect(Self.readPID(from: pidFile) != nil)
+        #expect(result.stdout.contains("y\n"))
+        #expect(result.stdout.utf8.count <= PipeReader.defaultMaxBufferedBytes)
+    }
+
+    @Test("LiveGitCommandRunner escalates to SIGKILL when a timed-out child ignores SIGTERM")
+    func runnerEscalatesToSigkillWhenChildIgnoresSigterm() async throws {
+        let pidFile = FileManager.default.temporaryDirectory
+            .appendingPathComponent("gitwork-sigkill-\(UUID().uuidString).pid")
+        let tmpPidFile = pidFile.appendingPathExtension("tmp")
+        var childReaped = false
+        defer {
+            if !childReaped, let pid = Self.readPID(from: pidFile) {
+                _ = Darwin.kill(pid, SIGKILL)
+            }
+            try? FileManager.default.removeItem(at: pidFile)
+            try? FileManager.default.removeItem(at: tmpPidFile)
+        }
+
+        let runner = LiveGitCommandRunner(executablePath: "/bin/sh")
+        let start = ContinuousClock.now
+        let runTask = Task {
+            try await runner.run(
+                arguments: [
+                    "-c",
+                    "trap '' TERM; echo $$ > \"$1.tmp\" && mv \"$1.tmp\" \"$1\"; exec /bin/sleep 6",
+                    "sh",
+                    pidFile.path
+                ],
+                timeout: .milliseconds(400))
+        }
+        let watchdog = Task {
+            do {
+                try await Task.sleep(for: .seconds(4))
+            } catch {
+                return
+            }
+            if let pid = Self.readPID(from: pidFile) {
+                _ = Darwin.kill(pid, SIGKILL)
+            }
+            runTask.cancel()
+        }
+        defer { watchdog.cancel() }
+
+        let result = try await runTask.value
+        childReaped = true
+        let elapsed = ContinuousClock.now - start
+
+        #expect(result.timedOut)
+        #expect(!result.succeeded)
+        #expect(result.exitCode == SIGKILL)
+        #expect(Self.readPID(from: pidFile) != nil)
+        #expect(elapsed >= .seconds(1))
+        #expect(elapsed < .seconds(3.5))
+    }
+
+    @Test("LiveGitCommandRunner cancels promptly even when a grandchild keeps stdout and stderr open")
+    func runnerCancelsPromptlyWhenGrandchildKeepsPipesOpen() async throws {
+        let pidFile = FileManager.default.temporaryDirectory
+            .appendingPathComponent("gitwork-grandchild-cancel-\(UUID().uuidString).pid")
+        let tmpPidFile = pidFile.appendingPathExtension("tmp")
+        defer {
+            if let pid = Self.readPID(from: pidFile) {
+                _ = Darwin.kill(pid, SIGKILL)
+            }
+            try? FileManager.default.removeItem(at: pidFile)
+            try? FileManager.default.removeItem(at: tmpPidFile)
+        }
+
+        let runner = LiveGitCommandRunner(executablePath: "/bin/sh")
+        let runTask = Task {
+            try await runner.run(
+                arguments: [
+                    "-c",
+                    "/bin/sh -c 'trap \"\" TERM; echo $$ > \"$1.tmp\" && mv \"$1.tmp\" \"$1\"; exec /bin/sleep 6' sh \"$1\" & until [ -f \"$1\" ]; do /bin/sleep 0.01; done; exec /bin/sleep 6",
+                    "sh",
+                    pidFile.path
+                ],
+                timeout: .seconds(10))
+        }
+        defer { runTask.cancel() }
+
+        var grandchildPID: pid_t?
+        for _ in 0..<200 {
+            if let pid = Self.readPID(from: pidFile) {
+                grandchildPID = pid
+                break
+            }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        let liveGrandchildPID = try #require(grandchildPID)
+
+        let cancelStart = ContinuousClock.now
+        runTask.cancel()
+        let watchdog = Task {
+            do {
+                try await Task.sleep(for: .seconds(2.5))
+            } catch {
+                return
+            }
+            _ = Darwin.kill(liveGrandchildPID, SIGKILL)
+        }
+        defer { watchdog.cancel() }
+
+        do {
+            _ = try await runTask.value
+            Issue.record("Expected CancellationError")
+        } catch is CancellationError {
+            // Expected
+        }
+        let elapsed = ContinuousClock.now - cancelStart
+
+        #expect(elapsed < .seconds(2))
+        #expect(Darwin.kill(liveGrandchildPID, 0) == 0, "Expected grandchild to still hold pipes open when cancellation returned")
+    }
+
+    @Test("PipeReader caps buffered bytes at maxBufferedBytes while draining excess output to EOF")
+    func pipeReaderCapsBufferedBytesAndDrainsToEOF() async {
+        let pipe = Pipe()
+        let writeHandle = pipe.fileHandleForWriting
+        let reader = PipeReader(handle: pipe.fileHandleForReading, maxBufferedBytes: 1024)
+        defer { reader.close() }
+        let payload = Data((0..<(128 * 1024)).map { UInt8($0 & 0xFF) })
+
+        await withCheckedContinuation { (eof: CheckedContinuation<Void, Never>) in
+            reader.start {
+                eof.resume()
+            }
+            DispatchQueue.global(qos: .utility).async {
+                try? writeHandle.write(contentsOf: payload)
+                try? writeHandle.close()
+            }
+        }
+
+        let collected = reader.collectedData()
+        #expect(collected.count == 1024)
+        #expect(collected == Data(payload.prefix(1024)))
+    }
+
+    private static func readPID(from url: URL) -> pid_t? {
+        guard let text = try? String(contentsOf: url, encoding: .utf8)
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+              let parsed = pid_t(text),
+              parsed > 0
+        else {
+            return nil
+        }
+        return parsed
     }
 }

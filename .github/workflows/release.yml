@@ -272,8 +272,11 @@ jobs:
         run: security delete-keychain "$SIGNING_KEYCHAIN"
 
   # Runs on Ubuntu (which ships the AWS CLI) and isolates AWS OIDC from the macOS build job.
-  upload:
+  # Split from upload-appcast so "Re-run failed jobs" after a failed appcast upload never retries
+  # the conditional DMG put (which would fail with PreconditionFailed).
+  upload-dmg:
     needs: release
+    if: ${{ !contains(github.ref_name, '-') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     environment: release
@@ -311,46 +314,98 @@ jobs:
           aws-region: ${{ vars.AWS_REGION }}
           mask-aws-account-id: true
 
-      # Single put-object calls: the role may only s3:PutObject, with no read or list. The DMG goes
-      # first and only if absent, the appcast last, so the feed never names a file that isn't there.
-      # A rehearsal's appcast names a DMG it doesn't upload, which is harmless since no app reads it.
-      - name: Upload to the update host
+      # Single put-object call: the role may only s3:PutObject, with no read or list. The DMG goes
+      # first and only if absent, so an existing release artifact can never be overwritten and the
+      # appcast job never publishes a feed naming a missing file.
+      - name: Upload the DMG to the update host
         env:
           UPDATE_BUCKET: ${{ secrets.UPDATE_BUCKET }}
         run: |
           version="${TAG#v}"
-          if [[ "$version" == *-* ]]; then rehearsal="true"; else rehearsal="false"; fi
-          put() {
-            local key="$1" file="$2" content_type="$3" cache_control="$4"
-            shift 4
-            local attempt error
-            for attempt in 1 2 3 4; do
-              if error="$(aws s3api put-object --bucket "$UPDATE_BUCKET" --key "$key" --body "$file" \
-                  --content-type "$content_type" --cache-control "$cache_control" "$@" 2>&1 > /dev/null)"; then
-                return 0
-              fi
-              case "$error" in
-                *ConditionalRequestConflict*) echo "Upload of $key conflicted (attempt $attempt)"; (( attempt == 4 )) || sleep $((attempt * 5)) ;;
-                *PreconditionFailed*) echo "::error::$(basename "$key") is already published; tag a new version"; return 1 ;;
-                *) echo "::error::Upload of $key failed: ${error//$'\n'/ }"; return 1 ;;
-              esac
-            done
-            echo "::error::Upload of $key still conflicted after 3 retries"
-            return 1
-          }
-          appcast="release/appcast.xml"
-          if [[ "$rehearsal" == "true" ]]; then
-            put princedevtools/rehearsal/appcast.xml "$appcast" application/xml "public, max-age=300"
-            exit 0
-          fi
           dmg_name="PrinceDevTools-$version.dmg"
-          put "princedevtools/$dmg_name" "release/$dmg_name" application/x-apple-diskimage \
-            "public, max-age=31536000, immutable" --if-none-match '*'
-          put princedevtools/appcast.xml "$appcast" application/xml "public, max-age=300"
+          key="princedevtools/$dmg_name"
+          for attempt in 1 2 3 4; do
+            if error="$(aws s3api put-object --bucket "$UPDATE_BUCKET" --key "$key" \
+                --body "release/$dmg_name" --content-type application/x-apple-diskimage \
+                --cache-control "public, max-age=31536000, immutable" --if-none-match '*' \
+                2>&1 > /dev/null)"; then
+              exit 0
+            fi
+            case "$error" in
+              *ConditionalRequestConflict*) echo "Upload of $key conflicted (attempt $attempt)"; (( attempt == 4 )) || sleep $((attempt * 5)) ;;
+              *PreconditionFailed*) echo "::error::$dmg_name is already published; tag a new version"; exit 1 ;;
+              *) echo "::error::Upload of $key failed: ${error//$'\n'/ }"; exit 1 ;;
+            esac
+          done
+          echo "::error::Upload of $key still conflicted after 3 retries"
+          exit 1
+
+  # Runs after upload-dmg on real releases (so the feed never names an absent DMG), and directly
+  # after release on rehearsal tags (where upload-dmg is skipped; a rehearsal's appcast names a DMG
+  # it doesn't upload, which is harmless since no app reads it). Its own job so "Re-run failed
+  # jobs" repeats only the appcast upload and github-release if the DMG is already in place.
+  upload-appcast:
+    needs: [release, upload-dmg]
+    if: >-
+      ${{ !cancelled() && needs.release.result == 'success' &&
+      (needs.upload-dmg.result == 'success' ||
+      (contains(github.ref_name, '-') && needs.upload-dmg.result == 'skipped')) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      id-token: write
+    defaults:
+      run:
+        shell: bash
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - name: Check the upload secrets are set
+        env:
+          AWS_ROLE_ARN: ${{ secrets.AWS_ROLE_ARN }}
+          UPDATE_BUCKET: ${{ secrets.UPDATE_BUCKET }}
+          AWS_REGION: ${{ vars.AWS_REGION }}
+        run: |
+          missing=()
+          for name in AWS_ROLE_ARN UPDATE_BUCKET AWS_REGION; do
+            [[ -n "${!name}" ]] || missing+=("$name")
+          done
+          if (( ${#missing[@]} )); then
+            echo "::error::The release environment lacks: ${missing[*]}"
+            exit 1
+          fi
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: release
+
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          mask-aws-account-id: true
+
+      - name: Upload the appcast to the update host
+        env:
+          UPDATE_BUCKET: ${{ secrets.UPDATE_BUCKET }}
+        run: |
+          if [[ "$TAG" == *-* ]]; then
+            key="princedevtools/rehearsal/appcast.xml"
+          else
+            key="princedevtools/appcast.xml"
+          fi
+          if ! error="$(aws s3api put-object --bucket "$UPDATE_BUCKET" --key "$key" \
+              --body release/appcast.xml --content-type application/xml \
+              --cache-control "public, max-age=300" 2>&1 > /dev/null)"; then
+            echo "::error::Upload of $key failed: ${error//$'\n'/ }"
+            exit 1
+          fi
 
   # Its own job, so it can be re-run alone without rebuilding or re-uploading anything.
   github-release:
-    needs: upload
+    needs: upload-appcast
     if: ${{ !contains(github.ref_name, '-') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10

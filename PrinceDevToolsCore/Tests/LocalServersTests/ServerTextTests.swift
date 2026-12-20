@@ -153,4 +153,50 @@ final class ServerTextTests: XCTestCase {
 
         XCTAssertTrue(text.description.contains(", /Users/uu/app, "), text.description)
     }
+
+    func testRowSanitizesControlBidiAndSeparatorCharactersInNameAndFolder() {
+        let rawPath = "/Users/u/src/bad\u{202E}repo\u{2028}1\u{2029}2"
+        let s = server(name: "web\n\u{202E}\u{1B}[31m", folderPath: rawPath)
+
+        let text = row(s)
+
+        XCTAssertEqual(s.folderPath, rawPath)
+        XCTAssertEqual(text.name, "web\u{FFFD}\u{FFFD}\u{FFFD}[31m")
+        XCTAssertEqual(text.folder, "bad\u{FFFD}repo\u{FFFD}1\u{FFFD}2")
+        XCTAssertEqual(
+            text.description,
+            "Port 8000, web\u{FFFD}\u{FFFD}\u{FFFD}[31m, pid 4242, ~/src/bad\u{FFFD}repo\u{FFFD}1\u{FFFD}2, "
+                + "listening on 127.0.0.1 and ::1, running 10 hours, orphaned")
+    }
+
+    func testRowSanitizesFolderOutsideHomeAndGoneFolderPath() {
+        let outside = row(server(folderPath: "/Users/uu/bad\u{1B}\napp"))
+        let gone = row(server(folderPath: "/Users/u/old\u{202E}dir", isFolderGone: true))
+
+        XCTAssertEqual(outside.folder, "bad\u{FFFD}\u{FFFD}app")
+        XCTAssertTrue(outside.description.contains(", /Users/uu/bad\u{FFFD}\u{FFFD}app, "), outside.description)
+        XCTAssertEqual(gone.folder, "folder gone")
+        XCTAssertTrue(gone.description.contains(", ~/old\u{FFFD}dir, folder gone, "), gone.description)
+    }
+
+    func testStopConfirmationSanitizesProcessName() {
+        let s = server(name: "web\n\u{202E}\u{1B}[31m", port: 8000)
+
+        XCTAssertEqual(
+            ServerText.stopConfirmation(s, with: .terminate).title,
+            "Stop web\u{FFFD}\u{FFFD}\u{FFFD}[31m on port 8000?")
+        XCTAssertEqual(
+            ServerText.stopConfirmation(s, with: .kill).title,
+            "Force stop web\u{FFFD}\u{FFFD}\u{FFFD}[31m on port 8000?")
+    }
+
+    func testRowTruncatesLongProcessNameAndKeepsShortLastFolderComponent() {
+        let longName = "a" + String(repeating: "é", count: 1_000)
+        let deepPath = "/Users/u/" + String(repeating: "nested/", count: 200) + "app"
+
+        let text = row(server(name: longName, folderPath: deepPath))
+
+        XCTAssertEqual(text.name, "a" + String(repeating: "é", count: 511))
+        XCTAssertEqual(text.folder, "app")
+    }
 }

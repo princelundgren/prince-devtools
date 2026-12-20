@@ -77,10 +77,13 @@ hold:
   call: a user who changed it keeps the filter right); a failed read uses 49152.
 - **Its process's working directory is the user's home folder or below it** (owner, 2026-11-26),
   compared by whole path components, so a sibling folder whose name only starts with the home
-  folder's is not under it. A server started from a shell or by an agent runs in its project; apps
-  `launchd` starts run in `/`, and `brew services` in `/opt/homebrew/…`. The test is on the path the
-  kernel reports, so a deleted folder under the home folder still passes; a folder that can't be
-  read at all passes too, since it may be a deleted one (see "Reading").
+  folder's is not under it. The home folder's symlinks are resolved once (`realpath(3)`) when
+  building `ServerSource.live` so it matches the canonical path the kernel reports from
+  `PROC_PIDVNODEPATHINFO` (including `/private` prefixes where the kernel keeps them). A server
+  started from a shell or by an agent runs in its project; apps `launchd` starts run in `/`, and
+  `brew services` in `/opt/homebrew/…`. The test is on the path the kernel reports, so a deleted
+  folder under the home folder still passes; a folder that can't be read at all passes too, since
+  it may be a deleted one (see "Reading").
 
 **One row per listening socket**, keyed on the socket's kernel handle (`soi_so`): forked workers
 that inherit one socket (gunicorn, uvicorn `--reload`, node `cluster`) are one row, shown as the
@@ -150,6 +153,10 @@ port floor) and one `lstat` per server (folder gone). No subprocess, no entitlem
 - **Help tag and VoiceOver label** per row: port, process, pid, the full folder with the home
   directory written `~`, the listening addresses (two for a merged IPv4 and IPv6 row), time
   running in words ("10 hours"), and "orphaned" when it applies.
+- **Sanitized display text:** process names and displayed folder names/paths (in rows, help tags,
+  VoiceOver labels and Stop confirmations) pass through the shared `DisplayText.sanitized` helper
+  (replacing control, bidi-control, line-separator and paragraph-separator scalars with U+FFFD and
+  truncating at 1,024 UTF-8 bytes), while `Server.folderPath` stays raw for `lstat` and Finder.
 - **A click on a cell** (owner chose it, 2026-11-27): the port copies `http://localhost:<port>`,
   the name and the pid copy themselves, each showing "Copied" for a moment, and the folder
   shows it in Finder (not when it is gone). The cell under the pointer is highlighted.
@@ -201,7 +208,8 @@ port floor) and one `lstat` per server (folder gone). No subprocess, no entitlem
 ## Testing
 
 - **`LocalServers` unit tests** with fake readings: the port filter at 49151 and 49152 and with a
-  changed range, the home-folder filter (in it, `/`, `/opt/homebrew`, a deleted folder under it),
+  changed range, the home-folder filter (in it, `/`, `/opt/homebrew`, a deleted folder under it,
+  and a real symlinked home folder against a child process's kernel working directory),
   folder gone by a failed read and by a changed inode, IPv4 and IPv6 on one port as one row,
   forked workers on one socket as one row showing the oldest, two ports as two rows, the sort
   order; parent gone for a direct orphan, a wrapped one, a chain ending at an app in `/`, a chain

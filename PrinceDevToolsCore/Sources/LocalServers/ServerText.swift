@@ -1,5 +1,6 @@
 import Foundation
 import System
+import TextSanitizing
 
 /// The Servers card's strings.
 public struct ServerCard: Equatable, Sendable {
@@ -54,8 +55,9 @@ public enum ServerText {
     }
 
     /// The row for `server`, its time running counted up to `now`, with `home` written `~`.
+    /// Process names and displayed folder names/paths pass through `DisplayText.sanitized(_:)`.
     public static func row(_ server: Server, now: Date, home: String, locale: Locale) -> ServerRowText {
-        let name = server.name ?? "pid \(server.pid)"
+        let name = displayName(server)
         let (running, spokenRunning) = running(since: server.startTime, now: now, locale: locale)
         let fullFolder = [server.folderPath.map { tildePath($0, home: home) }, server.isFolderGone ? folderGone : nil]
             .compactMap { $0 }.joined(separator: ", ")
@@ -71,7 +73,7 @@ public enum ServerText {
 
     /// The question asked before stopping `server`.
     public static func stopConfirmation(_ server: Server, with signal: StopSignal) -> StopConfirmation {
-        let name = server.name ?? "pid \(server.pid)"
+        let name = displayName(server)
         return switch signal {
         case .terminate:
             StopConfirmation(
@@ -101,15 +103,19 @@ public enum ServerText {
             accessibilityLabel: ([title, value] + [detail].compactMap { $0 }).joined(separator: ", "))
     }
 
+    private static func displayName(_ server: Server) -> String {
+        server.name.map(DisplayText.sanitized) ?? "pid \(server.pid)"
+    }
+
     private static func shortFolder(_ server: Server) -> String {
         guard !server.isFolderGone, let path = server.folderPath else { return folderGone }
-        return FilePath(path).lastComponent?.string ?? path
+        return DisplayText.sanitized(FilePath(path).lastComponent?.string ?? path)
     }
 
     private static func tildePath(_ path: String, home: String) -> String {
         var relative = FilePath(path)
-        guard relative.removePrefix(FilePath(home)) else { return path }
-        return relative.isEmpty ? "~" : "~/\(relative)"
+        guard relative.removePrefix(FilePath(home)) else { return DisplayText.sanitized(path) }
+        return DisplayText.sanitized(relative.isEmpty ? "~" : "~/\(relative)")
     }
 
     /// "10 h" to show and "10 hours" to speak, since VoiceOver reads "h" as a letter.

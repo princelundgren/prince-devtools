@@ -68,6 +68,53 @@ final class ServerReaderTests: XCTestCase {
         XCTAssertEqual(ServerReader.portFloor(), expected)
     }
 
+    func testSymlinkedHomeFolderMatchesKernelWorkingDirectory() throws {
+        let fm = FileManager.default
+        let base = fm.temporaryDirectory.appending(path: "pdt-home-symlink-\(UUID().uuidString)")
+        let realHome = base.appending(path: "real-home")
+        let project = realHome.appending(path: "project")
+        let linkHome = base.appending(path: "link-home")
+        try fm.createDirectory(at: project, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: base) }
+        try fm.createSymbolicLink(at: linkHome, withDestinationURL: realHome)
+
+        let child = Process()
+        child.executableURL = URL(filePath: "/bin/sleep")
+        child.arguments = ["30"]
+        child.currentDirectoryURL = project
+        try child.run()
+        defer {
+            if child.isRunning {
+                child.terminate()
+                child.waitUntilExit()
+            }
+        }
+
+        let pid = child.processIdentifier
+        let record = try XCTUnwrap(ServerReader.process(of: pid))
+        var source = ServerSource.live(homeFolder: linkHome.path(percentEncoded: false))
+        source.listeningSockets = {
+            [ListeningSocket(pid: pid, socketHandle: 1, port: 3000, address: "127.0.0.1")]
+        }
+        source.portFloor = { 49152 }
+
+        XCTAssertTrue(record.folder.isInHomeFolder(source.homeFolder))
+        let sibling = FolderReading.path(
+            ServerReader.resolvedPath(base.path(percentEncoded: false)) + "/real-home-other/project",
+            identity: FileIdentity(inode: 1, device: 1))
+        XCTAssertFalse(sibling.isInHomeFolder(source.homeFolder))
+        let server = try XCTUnwrap(ServerList.servers(from: source).first)
+        XCTAssertEqual(server.pid, pid)
+        let row = ServerText.row(server, now: source.now(), home: source.homeFolder, locale: Locale(identifier: "en_US"))
+        XCTAssertTrue(row.description.contains(", ~/project, "), row.description)
+    }
+
+    func testResolvedPathReturnsInputWhenPathDoesNotExist() {
+        let missing = "/nonexistent-\(UUID().uuidString)/home"
+
+        XCTAssertEqual(ServerReader.resolvedPath(missing), missing)
+    }
+
     /// A TCP socket connected to `port` on 127.0.0.1, with its own ephemeral port.
     private func connect(toLoopbackPort port: UInt16) throws -> (fd: Int32, port: UInt16) {
         let fd = socket(AF_INET, SOCK_STREAM, 0)

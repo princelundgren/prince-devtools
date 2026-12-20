@@ -61,12 +61,16 @@ parent PID (`PROC_PIDTBSDINFO`), and argv + environment (`KERN_PROCARGS2`).
   - Matches processes whose executable name is `claude` or a semantic-version binary (`X.Y.Z`), or
     `node` processes whose `argv` references `claude`, and whose PID appears in
     `<configDir>/sessions/<pid>.json`, where `configDir` is `CLAUDE_CONFIG_DIR` from the process
-    environment (or `~/.claude` by default).
+    environment (or `~/.claude` by default). When a custom `CLAUDE_CONFIG_DIR` is set and
+    `<configDir>/sessions/<pid>.json` is missing, discovery falls back to
+    `~/.claude/sessions/<pid>.json`.
   - Reads `sessionId` and `cwd` from the session JSON.
   - Detects Claude worktrees when `cwd` contains `/.claude/worktrees/<name>`, storing the repository
     root and worktree name so restore runs `claude --worktree <name> --resume <sessionId>` from the
     repository root.
-  - Preserves a custom `CLAUDE_CONFIG_DIR` when different from `~/.claude`.
+  - Records `claudeConfigDir` from the directory the session file was actually read from (preserving
+    the custom `CLAUDE_CONFIG_DIR` when read there, or `nil` for the default `~/.claude` when read
+    from the default location or via the fallback).
 - **Kiro CLI:**
   - Matches `kiro-cli` / `kiro-cli-chat` processes.
   - Resolves `sessionId` from `~/.kiro/session-leases/<sessionId>.lease` (matching `pid` or
@@ -82,7 +86,8 @@ parent PID (`PROC_PIDTBSDINFO`), and argv + environment (`KERN_PROCARGS2`).
     `~/.gemini/antigravity-cli/brain/<uuid>`).
   - Reads optional conversation title read-only from
     `~/.gemini/antigravity-cli/conversation_summaries.db` (`SELECT title FROM
-    conversation_summaries WHERE conversation_id = ?`, `SQLITE_OPEN_READONLY`, 250 ms busy timeout).
+    conversation_summaries WHERE conversation_id = ?`, `SQLITE_OPEN_READONLY`,
+    `SQLITE_DBCONFIG_DEFENSIVE` failing closed, 250 ms busy timeout).
 
 ## Snapshotting and persistence
 

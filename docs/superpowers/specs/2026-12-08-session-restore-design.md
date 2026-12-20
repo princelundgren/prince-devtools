@@ -1,6 +1,6 @@
 ---
 status: building
-verified: 2026-12-08
+verified: 2026-12-20
 governs:
   - PrinceDevToolsCore/Sources/SessionRestore/**
   - PrinceDevTools/PrinceDevTools/SessionRestoreMonitor.swift
@@ -80,7 +80,8 @@ parent PID (`PROC_PIDTBSDINFO`), and argv + environment (`KERN_PROCARGS2`).
   - Reads optional session title from `~/.kiro/sessions/<dir-hash>/<sessionId>/session.json`.
   - Preserves `--trust-all-tools` only when it was present in the captured process's argv.
 - **Antigravity (`agy`):**
-  - Matches `agy` processes.
+  - Matches `agy` processes, and `agy.<number>.old`, the name agy's updater gives the binary of a
+    session that is still running.
   - Resolves the conversation UUID from `--conversation` / `--resume` / `-r` in `KERN_PROCARGS2`
     argv, or by inspecting the process's open file descriptors (`PROC_PIDLISTFDS` +
     `PROC_PIDFDVNODEPATHINFO`) for `~/.gemini/antigravity-cli/presence/<uuid>.lock` (or

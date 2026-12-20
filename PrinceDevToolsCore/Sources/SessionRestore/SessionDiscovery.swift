@@ -234,8 +234,9 @@ public enum SessionDiscoverer {
 
     /// Detects whether a process executable name can belong to Claude Code, Kiro CLI, or Antigravity.
     /// Claude Code binaries are often version-numbered (e.g. `2.1.332`) in `~/.local/share/claude/versions/`.
+    /// agy's updater renames the binary of a running session to `agy.<number>.old`.
     public static func classifyProcessName(_ lowercasedName: String) -> AgentKind? {
-        if lowercasedName == "agy" {
+        if lowercasedName == "agy" || isReplacedAgyBinaryName(lowercasedName) {
             return .antigravity
         }
         if lowercasedName == "kiro-cli" || lowercasedName == "kiro-cli-chat" {
@@ -245,6 +246,12 @@ public enum SessionDiscoverer {
             return .claude
         }
         return nil
+    }
+
+    private static func isReplacedAgyBinaryName(_ name: String) -> Bool {
+        guard name.hasPrefix("agy."), name.hasSuffix(".old") else { return false }
+        let number = name.dropFirst("agy.".count).dropLast(".old".count)
+        return !number.isEmpty && number.allSatisfy(\.isNumber)
     }
 
     private static func isClaudeVersionBinaryName(_ name: String) -> Bool {

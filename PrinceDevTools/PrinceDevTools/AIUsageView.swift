@@ -132,6 +132,7 @@ struct AIUsageView: View {
             ProgressView(value: window.usedPercent, total: 100)
                 .tint(tone.color)
                 .controlSize(.small)
+                .accessibilityHidden(true)
             if window.detail != nil || window.resetsAt != nil {
                 HStack {
                     if let detail = window.detail {
@@ -150,6 +151,7 @@ struct AIUsageView: View {
                 }
             }
         }
+        .accessibilityElement(children: .combine)
     }
 
     private func statusNote(for status: AIAccountStatus) -> (text: String, color: Color)? {

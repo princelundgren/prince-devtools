@@ -15,7 +15,7 @@ public struct ContainerRowText: Equatable, Sendable {
     public let image: String
     /// The image as the engine names it, digest included, for copying.
     public let imageReference: String
-    /// The image cell's help tag and VoiceOver label: "Copy nginx:latest", with "with its digest"
+    /// The image cell's help tag and VoiceOver hint: "Copy nginx:latest", with "with its digest"
     /// when the copy holds one, so VoiceOver never reads out its 64 hex digits.
     public let copyImage: String
     public let runtime: String

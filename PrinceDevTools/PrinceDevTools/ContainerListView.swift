@@ -126,8 +126,11 @@ private struct ContainerRow: View {
         .padding(.vertical, 2)
         .padding(.horizontal, ListInset.row)
         .contentShape(Rectangle())
-        .help(text.description)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(text.description)
+        // Keep row help after .contain so it does not override child ActionCell hints,
+        // and clear the row's own hint so VoiceOver doesn't repeat text.description.
+        .help(text.description)
+        .accessibilityHint("")
     }
 }

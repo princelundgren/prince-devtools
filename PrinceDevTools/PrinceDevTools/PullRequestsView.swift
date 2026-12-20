@@ -204,7 +204,7 @@ struct PullRequestsView: View {
                 .padding(.leading, 13)
 
                 if !pills.isEmpty {
-                    PRPillFlowLayout(horizontalSpacing: 5, verticalSpacing: 4) {
+                    PillFlowLayout(horizontalSpacing: 5, verticalSpacing: 4) {
                         ForEach(pills) { pill in
                             Text(pill.text)
                                 .font(.caption2.weight(.medium))
@@ -304,53 +304,5 @@ struct PullRequestsView: View {
             pills.append(StatusPill(id: "assigned", text: "Assigned", color: .secondary))
         }
         return pills
-    }
-}
-
-/// Simple left-aligned wrapping flow layout for status pills inside the 520 pt panel.
-private struct PRPillFlowLayout: Layout {
-    var horizontalSpacing: CGFloat = 5
-    var verticalSpacing: CGFloat = 4
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let maxWidth = proposal.width ?? .infinity
-        var currentX: CGFloat = 0
-        var currentY: CGFloat = 0
-        var rowHeight: CGFloat = 0
-        var usedWidth: CGFloat = 0
-
-        for subview in subviews {
-            let size = subview.sizeThatFits(.unspecified)
-            if currentX > 0 && currentX + size.width > maxWidth {
-                currentX = 0
-                currentY += rowHeight + verticalSpacing
-                rowHeight = 0
-            }
-            usedWidth = max(usedWidth, currentX + size.width)
-            currentX += size.width + horizontalSpacing
-            rowHeight = max(rowHeight, size.height)
-        }
-
-        return CGSize(width: usedWidth, height: currentY + rowHeight)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        var currentX: CGFloat = 0
-        var currentY: CGFloat = 0
-        var rowHeight: CGFloat = 0
-
-        for subview in subviews {
-            let size = subview.sizeThatFits(.unspecified)
-            if currentX > 0 && currentX + size.width > bounds.width {
-                currentX = 0
-                currentY += rowHeight + verticalSpacing
-                rowHeight = 0
-            }
-            subview.place(
-                at: CGPoint(x: bounds.minX + currentX, y: bounds.minY + currentY),
-                proposal: ProposedViewSize(size))
-            currentX += size.width + horizontalSpacing
-            rowHeight = max(rowHeight, size.height)
-        }
     }
 }

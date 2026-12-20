@@ -90,7 +90,7 @@ struct ListHeader: View {
 }
 
 /// A table cell that does something when clicked: highlighted under the pointer, its help tag as
-/// its VoiceOver label, and "Copied" in its place for a moment after a copy.
+/// its VoiceOver hint, and "Copied" in its place for a moment after a copy.
 struct ActionCell<Label: View>: View {
     private static var confirmationTime: Duration { .seconds(1.2) }
 
@@ -112,7 +112,9 @@ struct ActionCell<Label: View>: View {
             }
         } label: {
             ZStack(alignment: .leading) {
-                label.opacity(isConfirming ? 0 : 1)
+                label
+                    .opacity(isConfirming ? 0 : 1)
+                    .accessibilityHidden(isConfirming)
                 if isConfirming {
                     Text("Copied").foregroundStyle(.secondary).lineLimit(1)
                 }
@@ -120,8 +122,7 @@ struct ActionCell<Label: View>: View {
         }
         .buttonStyle(HighlightButtonStyle())
         .disabled(!isEnabled)
-        .help(help)
-        .accessibilityLabel(help)
+        .help(isEnabled ? help : "")
         .task(id: copies) {
             guard isConfirming, (try? await Task.sleep(for: Self.confirmationTime)) != nil else { return }
             isConfirming = false
@@ -176,5 +177,53 @@ private struct BackButton: View {
             .contentShape(Rectangle())
             .onHover { isHovered = $0 }
             .pointerStyle(.link)
+    }
+}
+
+/// Simple left-aligned wrapping flow layout for status pills inside the 520 pt panel.
+struct PillFlowLayout: Layout {
+    var horizontalSpacing: CGFloat = 5
+    var verticalSpacing: CGFloat = 4
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let maxWidth = proposal.width ?? .infinity
+        var currentX: CGFloat = 0
+        var currentY: CGFloat = 0
+        var rowHeight: CGFloat = 0
+        var usedWidth: CGFloat = 0
+
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            if currentX > 0 && currentX + size.width > maxWidth {
+                currentX = 0
+                currentY += rowHeight + verticalSpacing
+                rowHeight = 0
+            }
+            usedWidth = max(usedWidth, currentX + size.width)
+            currentX += size.width + horizontalSpacing
+            rowHeight = max(rowHeight, size.height)
+        }
+
+        return CGSize(width: usedWidth, height: currentY + rowHeight)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var currentX: CGFloat = 0
+        var currentY: CGFloat = 0
+        var rowHeight: CGFloat = 0
+
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            if currentX > 0 && currentX + size.width > bounds.width {
+                currentX = 0
+                currentY += rowHeight + verticalSpacing
+                rowHeight = 0
+            }
+            subview.place(
+                at: CGPoint(x: bounds.minX + currentX, y: bounds.minY + currentY),
+                proposal: ProposedViewSize(size))
+            currentX += size.width + horizontalSpacing
+            rowHeight = max(rowHeight, size.height)
+        }
     }
 }

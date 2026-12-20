@@ -146,7 +146,7 @@ extension View {
 
 /// One server on one line, ⚠ when orphaned. Clicking the port copies its link, the name or pid
 /// copies it, and the folder shows it in Finder; right-click, or the … that shows under the
-/// pointer, offers those and the row's other actions.
+/// pointer or focus, offers those and the row's other actions.
 private struct ServerRow: View {
     private static let menuSide: CGFloat = 20
 
@@ -157,6 +157,12 @@ private struct ServerRow: View {
     let link: URL?
     let stop: (StopSignal) -> Void
     @State private var isHovered = false
+    @FocusState private var isMenuFocused: Bool
+    @AccessibilityFocusState private var isMenuAccessibilityFocused: Bool
+
+    private var showsMenu: Bool {
+        isHovered || isMenuFocused || isMenuAccessibilityFocused
+    }
 
     var body: some View {
         HStack(spacing: ServerColumn.spacing) {
@@ -191,6 +197,7 @@ private struct ServerRow: View {
             } label: {
                 Image(systemName: "ellipsis")
                     .foregroundStyle(.secondary)
+                    .opacity(showsMenu ? 1 : 0)
                     .frame(width: Self.menuSide, height: Self.menuSide)
                     .contentShape(Rectangle())
             }
@@ -198,19 +205,23 @@ private struct ServerRow: View {
             .buttonStyle(.plain)
             .menuIndicator(.hidden)
             .pointerStyle(.link)
-            .opacity(isHovered ? 1 : 0)
+            .focused($isMenuFocused)
             .accessibilityLabel("More actions for port \(text.port)")
+            .accessibilityFocused($isMenuAccessibilityFocused)
             .help("More actions")
             .column(.more)
         }
         .padding(.vertical, 2)
         .padding(.horizontal, ListInset.row)
         .contentShape(Rectangle())
-        .help(text.description)
         .onHover { isHovered = $0 }
         .contextMenu { actions }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(text.description)
+        // Keep row help after .contain so it does not override child ActionCell hints,
+        // and clear the row's own hint so VoiceOver doesn't repeat text.description.
+        .help(text.description)
+        .accessibilityHint("")
     }
 
     /// Hidden rather than left out in a healthy row, so every row keeps the column's width.

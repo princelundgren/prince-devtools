@@ -22,8 +22,9 @@ into their own tabs after a restart with one click.
   `KERN_PROCARGS2`, and read-only local file/SQLite reads, keeping idle CPU and wakeups inside the
   app's budget.
 - **Never clobber a saved snapshot after reboot:** automatic snapshots preserve the last non-empty
-  capture whenever zero live sessions are running, so a freshly rebooted Mac keeps its restore list
-  intact.
+  capture when zero live sessions are running, and after a reboot (`kern.bootsessionuuid`) merge
+  live sessions into the saved snapshot until every prior-boot session has been seen live or the
+  user explicitly runs **Save Now** or **Clear Snapshot**.
 - **One-click restore, safe by default:** restore runs only on explicit user click (**Restore All**
   or per-session **Restore**), skips any session whose `(agent, sessionId)` is already live,
   validates session IDs and directories before running, and invokes terminal CLIs directly by
@@ -98,9 +99,16 @@ parent PID (`PROC_PIDTBSDINFO`), and argv + environment (`KERN_PROCARGS2`).
      1–30 min in Settings, 10 % tolerance, paused on sleep and resumed on wake).
   2. Immediate snapshot on system `willSleep` and app `applicationWillTerminate`.
   3. Immediate snapshot on manual **Save Now** in `SessionsView`.
-- **Empty-scan protection:** automatic snapshots (timer, sleep, quit) never overwrite an existing
-  non-empty snapshot when the scan finds zero live sessions. Only the user's explicit **Clear
-  Snapshot** action clears a saved snapshot.
+- **Empty-scan and post-reboot merge protection:** automatic snapshots (timer, sleep, quit) never
+  overwrite an existing non-empty snapshot when the scan finds zero live sessions. Each saved
+  snapshot records the macOS boot session UUID (`kern.bootsessionuuid`, read directly via
+  `sysctlbyname` with zero subprocesses). When an automatic snapshot runs on a different boot (or
+  upgrades a legacy snapshot without a boot ID), it tracks the prior snapshot's session IDs as
+  pending and merges live sessions into the saved list (keyed by `(agent, sessionID)`), updating
+  restored sessions' metadata while keeping unrestored prior-boot sessions intact and still
+  dropping newly opened same-boot sessions once closed. Merge mode exits automatically once every
+  pending prior-boot session has been seen live, or immediately on explicit **Save Now** (replaces
+  for the current boot) or **Clear Snapshot** (removes the file).
 - **Live status:** opening the panel or `SessionsView` performs a fast subprocess-free live scan to
   classify each saved session as **Live** (already running) or **Restorable** (not running and its
   folder exists) or **Missing folder** (directory no longer exists on disk).
@@ -159,7 +167,9 @@ the process `PATH`, rejecting directories.
   - Antigravity `presence/<uuid>.lock` path parsing and `conversation_summaries.db` SQLite title
     lookup.
   - Herdr `terminals.json` parsing (space/tab labels, live/idle detection).
-  - Snapshot store persistence, atomic save, and empty-scan non-clobbering protection.
+  - Snapshot store persistence, atomic save, empty-scan protection, `kern.bootsessionuuid`
+    post-reboot merge (partial restore, fresh sessions, same-boot close without unbounded growth,
+    back-to-back reboots, legacy JSON upgrade, and **Save Now** / **Clear Snapshot** exits).
   - Restore planner: skipping already-live sessions, session ID validation, missing-folder guard,
     shell quoting, Orca argv construction, and Herdr in-place (`hc send`) vs new-tab
     (`herdr-app do tab.new`) routing.

@@ -111,10 +111,19 @@ public struct SavedSession: Codable, Equatable, Hashable, Identifiable, Sendable
 public struct SessionSnapshot: Codable, Equatable, Sendable {
     public let savedAt: Date
     public let sessions: [SavedSession]
+    public let bootID: String?
+    public let pendingPriorBootIDs: [String]?
 
-    public init(savedAt: Date, sessions: [SavedSession]) {
+    public init(
+        savedAt: Date,
+        sessions: [SavedSession],
+        bootID: String? = nil,
+        pendingPriorBootIDs: [String]? = nil
+    ) {
         self.savedAt = savedAt
         self.sessions = sessions
+        self.bootID = bootID
+        self.pendingPriorBootIDs = pendingPriorBootIDs
     }
 }
 

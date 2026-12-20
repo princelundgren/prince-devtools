@@ -23,6 +23,8 @@ final class SessionRestoreMonitor {
     private var postRestoreRefreshTask: Task<Void, Never>?
     private var isScanning = false
     private var isAsleep = false
+    private var activeManualSaveCount = 0
+    private var seenLiveThisBootIDs: Set<String> = []
     private var snapshotGeneration: UInt64 = 0
 
     init(
@@ -54,9 +56,10 @@ final class SessionRestoreMonitor {
         // Best-effort synchronous snapshot before the Mac goes to sleep.
         snapshotGeneration &+= 1
         let found = SessionDiscoverer.scan(source: .live)
-        liveSessionIDs = Set(found.map(\.id))
-        if !found.isEmpty, let updated = store.recordSnapshot(sessions: found) {
+        noteSeenLive(currentLive: Set(found.map(\.id)))
+        if !found.isEmpty, let updated = store.recordSnapshot(sessions: found, seenLiveIDs: seenLiveThisBootIDs) {
             snapshot = updated
+            syncSeenLiveAfterSnapshot(updated)
             existingDirectories = Self.computeExistingDirectories(for: updated.sessions)
         }
     }
@@ -75,7 +78,9 @@ final class SessionRestoreMonitor {
         guard settings.autoSnapshotEnabled else { return }
         let found = SessionDiscoverer.scan(source: .live)
         if !found.isEmpty {
-            _ = store.recordSnapshot(sessions: found)
+            _ = store.recordSnapshot(
+                sessions: found,
+                seenLiveIDs: seenLiveThisBootIDs.union(found.map(\.id)))
         }
     }
 
@@ -100,6 +105,8 @@ final class SessionRestoreMonitor {
 
     func saveSnapshotNow() {
         statusBanner = nil
+        activeManualSaveCount += 1
+        snapshotGeneration &+= 1
         let generation = snapshotGeneration
         let existingSaved = snapshot?.sessions ?? []
         Task.detached(priority: .userInitiated) {
@@ -107,21 +114,20 @@ final class SessionRestoreMonitor {
             let candidateDirs = Self.computeExistingDirectories(for: found.isEmpty ? existingSaved : found)
             await MainActor.run { [weak self] in
                 guard let self else { return }
-                self.liveSessionIDs = Set(found.map(\.id))
+                defer { self.activeManualSaveCount -= 1 }
+                self.noteSeenLive(currentLive: Set(found.map(\.id)))
                 guard self.snapshotGeneration == generation else { return }
                 if found.isEmpty {
                     self.existingDirectories = candidateDirs
                     self.statusBanner = "No live agent sessions found in Orca or Herdr"
+                } else if let newSnapshot = self.store.replaceSnapshot(sessions: found) {
+                    self.snapshotGeneration &+= 1
+                    self.seenLiveThisBootIDs.removeAll()
+                    self.snapshot = newSnapshot
+                    self.existingDirectories = candidateDirs
+                    self.statusBanner = "Saved \(found.count) \(found.count == 1 ? "session" : "sessions")"
                 } else {
-                    let newSnapshot = SessionSnapshot(savedAt: Date(), sessions: found)
-                    if self.store.save(newSnapshot) {
-                        self.snapshotGeneration &+= 1
-                        self.snapshot = newSnapshot
-                        self.existingDirectories = candidateDirs
-                        self.statusBanner = "Saved \(found.count) \(found.count == 1 ? "session" : "sessions")"
-                    } else {
-                        self.statusBanner = "Could not save snapshot"
-                    }
+                    self.statusBanner = "Could not save snapshot"
                 }
             }
         }
@@ -129,6 +135,7 @@ final class SessionRestoreMonitor {
 
     func clearSnapshot() {
         snapshotGeneration &+= 1
+        seenLiveThisBootIDs.removeAll()
         store.clear()
         snapshot = nil
         existingDirectories = []
@@ -206,25 +213,57 @@ final class SessionRestoreMonitor {
         timer = newTimer
     }
 
+    private func pendingPriorBootIDs(in snap: SessionSnapshot?) -> Set<String> {
+        guard let snap else { return [] }
+        if snap.bootID != store.bootID {
+            return Set(snap.sessions.map(\.id))
+        }
+        return Set(snap.pendingPriorBootIDs ?? [])
+    }
+
+    private func noteSeenLive(currentLive: Set<String>, alsoObserved: Set<String> = []) {
+        liveSessionIDs = currentLive
+        let pending = pendingPriorBootIDs(in: snapshot)
+        guard !pending.isEmpty else { return }
+        seenLiveThisBootIDs.formUnion(currentLive.intersection(pending))
+        seenLiveThisBootIDs.formUnion(alsoObserved.intersection(pending))
+    }
+
+    private func syncSeenLiveAfterSnapshot(_ updated: SessionSnapshot) {
+        let pending = pendingPriorBootIDs(in: updated)
+        if pending.isEmpty {
+            seenLiveThisBootIDs.removeAll()
+        } else {
+            seenLiveThisBootIDs.formIntersection(pending)
+        }
+    }
+
     private func refreshAndAutoSnapshot(recordIfNonEmpty: Bool) {
-        guard !isScanning else { return }
+        guard !isScanning, !(recordIfNonEmpty && activeManualSaveCount > 0) else { return }
         isScanning = true
         let generation = snapshotGeneration
         let currentSaved = snapshot?.sessions ?? []
         Task.detached(priority: .background) {
             let found = SessionDiscoverer.scan(source: .live)
-            let dirsToCheck = (recordIfNonEmpty && !found.isEmpty) ? found : currentSaved
+            let dirsToCheck = (recordIfNonEmpty && !found.isEmpty) ? (currentSaved + found) : currentSaved
             let computedDirs = Self.computeExistingDirectories(for: dirsToCheck)
+            let checkedPaths = Set(dirsToCheck.map(\.launchDirectory))
             await MainActor.run { [weak self] in
                 guard let self else { return }
                 self.isScanning = false
-                self.liveSessionIDs = Set(found.map(\.id))
+                self.noteSeenLive(currentLive: Set(found.map(\.id)))
                 guard self.snapshotGeneration == generation else { return }
-                if recordIfNonEmpty && !found.isEmpty {
-                    if let updated = self.store.recordSnapshot(sessions: found) {
+                if recordIfNonEmpty && !found.isEmpty && self.activeManualSaveCount == 0 {
+                    if let updated = self.store.recordSnapshot(sessions: found, seenLiveIDs: self.seenLiveThisBootIDs) {
                         self.snapshotGeneration &+= 1
                         self.snapshot = updated
-                        self.existingDirectories = computedDirs
+                        self.syncSeenLiveAfterSnapshot(updated)
+                        let updatedPaths = Set(updated.sessions.map(\.launchDirectory))
+                        var dirs = computedDirs.intersection(updatedPaths)
+                        for path in updatedPaths.subtracting(checkedPaths) where Self.directoryExists(path) {
+                            dirs.insert(path)
+                        }
+                        self.existingDirectories = dirs
                     }
                 } else if self.snapshot != nil {
                     self.existingDirectories = computedDirs
@@ -265,7 +304,7 @@ final class SessionRestoreMonitor {
             await MainActor.run { [weak self] in
                 guard let self else { return }
                 self.isRestoring = false
-                self.liveSessionIDs = Set(postLive.map(\.id))
+                self.noteSeenLive(currentLive: Set(postLive.map(\.id)), alsoObserved: liveIDs)
                 if self.snapshotGeneration == generation {
                     self.existingDirectories = updatedDirs
                 }

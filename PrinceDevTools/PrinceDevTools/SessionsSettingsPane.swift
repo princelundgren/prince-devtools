@@ -23,7 +23,7 @@ struct SessionsSettingsPane: View {
                     .disabled(!sessions.settings.autoSnapshotEnabled)
 
                 SettingsNote(
-                    "Snapshots inspect running Claude Code, Kiro CLI, and Antigravity processes in Orca and Herdr.app without spawning subprocesses. Automatic snapshots never overwrite your saved list when zero sessions are running (such as after a reboot).")
+                    "Snapshots inspect running Claude Code, Kiro CLI, and Antigravity processes in Orca and Herdr.app without spawning subprocesses. Automatic snapshots preserve your saved list when zero sessions are running and merge live sessions after a reboot until prior-boot sessions are restored or replaced with Save Now.")
             }
 
             Section("Terminal CLI Overrides") {

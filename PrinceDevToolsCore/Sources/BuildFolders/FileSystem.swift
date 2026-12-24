@@ -55,6 +55,39 @@ enum FileSystem {
         return descriptor < 0 ? nil : descriptor
     }
 
+    /// `nil` also when the folder that was opened is on another volume. The caller closes the descriptor.
+    static func openDirectory(_ name: String, in directory: Int32, onVolume device: dev_t) -> Int32? {
+        guard let descriptor = openDirectory(name, in: directory) else { return nil }
+        guard FileStatus(descriptor: descriptor)?.identity.device == device else {
+            close(descriptor)
+            return nil
+        }
+        return descriptor
+    }
+
+    /// Opens `path` below `home` one folder at a time; `nil` when `path` isn't below `home`, or a
+    /// folder on the way is a link or on another volume than `home`. With `creating`, a missing
+    /// folder is made. The caller closes the descriptor.
+    static func openFolder(_ path: String, below home: String, creating: Bool = false) -> Int32? {
+        guard path.hasPrefix(home + "/") else { return nil }
+        let names = path.dropFirst(home.count + 1).split(separator: "/").map(String.init)
+        guard !names.isEmpty, !names.contains(".."), !names.contains("."), var folder = openDirectory(home) else {
+            return nil
+        }
+        guard let device = FileStatus(descriptor: folder)?.identity.device else {
+            close(folder)
+            return nil
+        }
+        for name in names {
+            if creating { mkdirat(folder, name, 0o700) }
+            let child = openDirectory(name, in: folder, onVolume: device)
+            close(folder)
+            guard let child else { return nil }
+            folder = child
+        }
+        return folder
+    }
+
     /// The caller closes the descriptor. `O_NONBLOCK` because opening a named pipe would hang.
     static func openRegularFile(_ name: String, in directory: Int32 = AT_FDCWD) -> Int32? {
         let descriptor = openat(directory, name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)

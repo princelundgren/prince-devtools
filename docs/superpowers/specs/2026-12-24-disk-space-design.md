@@ -167,19 +167,21 @@ A row shows the first reason that holds, in this order, in place of its **Delete
 
 1. **Confirm**, in the panel: the full path, "up to" the size, and that the next build starts from
    scratch. For DerivedData, also that its test results and logs go.
-2. **Check again:** the folder is still the one scanned (same device and inode), still passes "What
-   is listed", and nothing blocks it. For Rust, neither its own repository nor one above it may
-   track anything there, as below. The Cargo
-   locks taken here are held until step 3 is done. Git never fetches: in a partial clone it would
-   download missing trees, running the command the repository names in `remote.<name>.uploadpack`.
-   `GIT_NO_LAZY_FETCH=1` stops that, an empty `GIT_ALLOW_PROTOCOL` does for a Git too old to know
-   it, and the folder is then refused.
+2. **Check again.** For Rust, Git is asked first and neither the folder's own repository nor one
+   above it may track anything there, as below, so that nothing slow sits between the next checks and
+   the move. Git never fetches: in a partial clone it would download missing trees, running the
+   command the repository names in `remote.<name>.uploadpack`. `GIT_NO_LAZY_FETCH=1` stops that, an
+   empty `GIT_ALLOW_PROTOCOL` does for a Git too old to know it, and the folder is then refused. Then
+   the folder is still the one scanned (same device and inode), still passes "What is listed", and
+   nothing blocks it, with the process list read after the folder walk. The Cargo locks taken here
+   are held until step 3 is done.
 3. **Move** it with one `rename` into `~/Library/Caches/<bundle id>/Moving/<uuid>`, then compare
    device and inode again. Every folder from the home folder down to `Moving` and `Deleting` must be
    a real folder on the home folder's volume, not a link, since a volume mounted there holds files no
    deletion put there. The right folder goes on to `Deleting/<uuid>`. Any other is moved back
    with `renamex_np` and `RENAME_EXCL`, since a plain `rename` replaces an empty folder; if the path
-   is taken by then, it stays in `Moving`. Either way the view shows an error. A build that starts
+   is taken by then, it stays in `Moving`. A folder that can't go on to `Deleting` is moved back the
+   same way. In each case the view shows an error. A build that starts
    now makes a fresh folder instead of racing the deletion.
 4. **Remove** it from `Deleting` in the background, without following links, and making read-only
    folders inside it writable first, since `FileManager.removeItem` fails on them. Only the volume
@@ -263,13 +265,16 @@ characters is refused.
   link named like a lock; a program running under `/private/tmp`; an exited process that doesn't
   block; a `.git` in any case; the first reason winning.
 - **Deletion,** in a temporary folder: a folder replaced after the scan or just before the move, a
+  folder that changes while Git is asked, a repository then reached through a link, cancellation
+  before the move, a
   tracked file inside, also in a linked worktree, under a path that starts with `:`, under a folder
   whose case differs from the index, with `GIT_INDEX_FILE` set, committed but no longer in the
   index, in a repository with no commits or with `core.worktree` elsewhere, below a submodule that
   lost its `.git` file, in a partial clone missing `HEAD`'s trees, tracked by a repository above,
   under a repository above that tracks only other files or can't be asked, a submodule's own target,
-  a failed `rename`, a move back onto a new folder, a read-only folder inside, a volume mounted at or
-  in the folder being removed, launch clean-up of `Deleting` but not `Moving`,
+  a failed first or second `rename`, a move back onto a new folder, a read-only folder inside, a
+  volume mounted at or in the folder being removed or on `Moving`, `Deleting` or a folder above them,
+  launch clean-up of `Deleting` but not `Moving`,
   `Deleting` or a folder above it replaced by a link, a failed removal still listed after a refresh
   and a relaunch, and nothing outside the chosen folder touched.
 - **On a real Mac:** a running `cargo build` shows Building, a running `cargo run` program shows In

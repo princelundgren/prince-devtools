@@ -13,7 +13,9 @@ public enum BuildFolderDeletionError: Error, Equatable, Sendable {
     /// `Moving` or `Deleting`, or a folder above them, isn't a real folder that can be opened.
     case unusableCaches
     case moveFailed(Errno)
-    /// Another folder was in its place when it was moved. `strandedAt` is `nil` when that folder was
-    /// moved back, and otherwise where it still is.
-    case replaced(strandedAt: String?)
+    /// Another folder was in its place when it was moved, and has been moved back.
+    case replaced
+    /// The move couldn't be finished or undone: whatever was moved is at `path`, in `Moving`, where
+    /// nothing deletes it.
+    case stranded(path: String)
 }

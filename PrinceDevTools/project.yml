@@ -58,5 +58,5 @@ packages:
     path: ../PrinceDevToolsCore
   Sparkle:
     url: https://github.com/sparkle-project/Sparkle
-    # 2.11.0, pinned by commit since a tag can move.
-    revision: bef2743ccad93e1c04e70c44cd80252d90d2637f
+    # 2.11.1, pinned by commit since a tag can move.
+    revision: 7653e0fd5fedeac1951de8059ca891396f8b808c

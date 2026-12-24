@@ -37,6 +37,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private let agents: AgentWatcherMonitor
     private let gitWork: GitWorkMonitor
     private let pullRequests: PullRequestsMonitor
+    private let buildFolders: BuildFoldersMonitor
     private let updater: Updater
     private let loginsSession = PanelSession()
     private let loginsPaneRequest = LoginsPaneRequest()
@@ -59,7 +60,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         aiUsage = AIUsageMonitor()
         sessions = SessionRestoreMonitor()
         agents = AgentWatcherMonitor()
-        gitWork = GitWorkMonitor()
+        let gitWork = GitWorkMonitor()
+        self.gitWork = gitWork
+        buildFolders = BuildFoldersMonitor(gitWorkSettings: { gitWork.settings })
         pullRequests = PullRequestsMonitor()
         updater = Updater(coordinator: cloudLogins.coordinator, keepAwake: keepAwake)
         super.init()
@@ -99,6 +102,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         sessions.start()
         agents.start()
         pullRequests.start()
+        buildFolders.start()
         cloudLogins.applicationDidFinishLaunching(
             launchNotification: notification.userInfo?[NSApplication.launchUserNotificationUserInfoKey])
     }
@@ -141,6 +145,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         agents.terminate()
         gitWork.terminate()
         pullRequests.terminate()
+        buildFolders.terminate()
     }
 
     private func replyToQuit() {
@@ -255,6 +260,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         agents.panelOpened()
         gitWork.panelOpened()
         pullRequests.panelOpened()
+        buildFolders.panelOpened()
         let maximumHeight = statusItem?.button?.window.flatMap { window in
             window.screen.map { window.frame.minY - $0.visibleFrame.minY - Self.popoverMargin }
         }
@@ -289,6 +295,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         agents.panelClosed()
         gitWork.panelClosed()
         pullRequests.panelClosed()
+        buildFolders.panelClosed()
         if loginsSession.close() { cloudLogins.dismissNotificationsBanner() }
     }
 

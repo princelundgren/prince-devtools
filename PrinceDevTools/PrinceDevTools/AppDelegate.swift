@@ -37,6 +37,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private let agents: AgentWatcherMonitor
     private let gitWork: GitWorkMonitor
     private let pullRequests: PullRequestsMonitor
+    private let buildFolders: BuildFoldersMonitor
     private let updater: Updater
     private let loginsSession = PanelSession()
     private let loginsPaneRequest = LoginsPaneRequest()
@@ -59,14 +60,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         aiUsage = AIUsageMonitor()
         sessions = SessionRestoreMonitor()
         agents = AgentWatcherMonitor()
-        gitWork = GitWorkMonitor()
+        let gitWork = GitWorkMonitor()
+        self.gitWork = gitWork
+        buildFolders = BuildFoldersMonitor(gitWorkSettings: { gitWork.settings })
         pullRequests = PullRequestsMonitor()
         updater = Updater(coordinator: cloudLogins.coordinator, keepAwake: keepAwake)
         super.init()
-        monitor.onLowDisk = { freeBytes in
-            Task { await SystemNotifier.postLowDisk(freeBytes: freeBytes) }
+        monitor.onLowDisk = { [buildFolders] freeBytes in
+            buildFolders.scans.scanForNotification { scan in
+                Task { await SystemNotifier.postLowDisk(freeBytes: freeBytes, buildFolders: scan) }
+            }
         }
-        cloudLogins.openMainPage = { [weak self] in self?.showPanelOnMainPage() }
+        cloudLogins.openBuildFoldersView = { [weak self] in self?.showPanelOnBuildFoldersView() }
         cloudLogins.openLoginsView = { [weak self] in self?.showPanelOnLoginsView() }
         keepAwake.openKeepAwakeView = { [weak self] in self?.showPanelOnKeepAwakeView() }
         cloudLogins.handleKeepAwakeNotification = { [weak self] category, action, isLaunch in
@@ -93,6 +98,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             openSettings: { [weak self] in self?.showSettings() })
         setUpPopover()
         observeSleepAndWake()
+        // Before the monitor, whose first reading can start a scan.
+        buildFolders.start()
         monitor.start()
         keepAwake.start()
         aiUsage.start()
@@ -141,6 +148,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         agents.terminate()
         gitWork.terminate()
         pullRequests.terminate()
+        buildFolders.terminate()
     }
 
     private func replyToQuit() {
@@ -218,6 +226,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             agents: agents,
             gitWork: gitWork,
             pullRequests: pullRequests,
+            buildFolders: buildFolders,
             loginsSession: loginsSession,
             updater: updater,
             addLogins: { [weak self] in self?.showSettingsOpeningAddMenu() },
@@ -255,6 +264,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         agents.panelOpened()
         gitWork.panelOpened()
         pullRequests.panelOpened()
+        buildFolders.panelOpened()
         let maximumHeight = statusItem?.button?.window.flatMap { window in
             window.screen.map { window.frame.minY - $0.visibleFrame.minY - Self.popoverMargin }
         }
@@ -289,6 +299,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         agents.panelClosed()
         gitWork.panelClosed()
         pullRequests.panelClosed()
+        buildFolders.panelClosed()
         if loginsSession.close() { cloudLogins.dismissNotificationsBanner() }
     }
 
@@ -300,7 +311,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         }
     }
 
-    private func showPanelOnMainPage() {
+    private func showPanelOnBuildFoldersView() {
         statusItem?.makeVisible()
         guard statusItem?.button != nil else { return }
         servers.hideList()
@@ -312,6 +323,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         agents.hideView()
         gitWork.hideView()
         pullRequests.hideView()
+        buildFolders.showView()
         if !popover.isShown {
             showPanel()
         }
@@ -336,6 +348,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         sessions.hideView()
         agents.hideView()
         gitWork.hideView()
+        buildFolders.hideView()
         pullRequests.hideView()
         keepAwake.showView()
         if !popover.isShown {
@@ -351,6 +364,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         sessions.hideView()
         agents.hideView()
         gitWork.hideView()
+        buildFolders.hideView()
         pullRequests.hideView()
         cloudLogins.showView()
     }

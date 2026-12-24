@@ -9,7 +9,7 @@ panel, in place of a menu bar app for each job.
 **Status:** active development; pre-1.0 releases are on the
 [Releases](https://github.com/princelundgren/prince-devtools/releases) page. Its tools are system
 health, localhost servers, containers, cloud logins, keep awake, AI usage, session restore, agent
-watcher, git work and pull requests.
+watcher, git work, build folders and pull requests.
 
 ## What it does
 
@@ -18,7 +18,7 @@ watcher, git work and pull requests.
   Mac, and checked minute by minute for any one of your processes that keeps a core busy), free
   disk space, and your process count against the macOS limit, each against a threshold you can
   change in Settings. A notification tells you when free disk space drops below its threshold,
-  unless you turn it off there.
+  unless you turn it off there; it names the largest build folders, and a click opens them.
 - **When something needs attention**, the affected metric or control highlights the problem and,
   where a process is behind it, names the process most responsible, with inline **Activity Monitor**
   or **Log In** actions.
@@ -50,6 +50,9 @@ watcher, git work and pull requests.
   panel is open (zero background polling, zero network fetches) to surface uncommitted changes,
   unpushed or no-upstream branches, stashes, and linked worktrees, with one-click Reveal in Finder,
   copy actions, and confirmed removal of clean linked worktrees.
+- **Build folders**: lists Rust `target` folders in your Git Work folders and Xcode DerivedData
+  folders by size and last use, and deletes one after a confirmation, unless it is in use, just
+  used or can't be proven to be build output.
 - **Pull requests**: tracks your open GitHub.com pull requests (authored, review requested, and
   assigned) via your existing `gh auth login` session in one combined GraphQL query, raises
   configurable red/yellow menu bar attention for failing CI or requested reviews/changes, and opens

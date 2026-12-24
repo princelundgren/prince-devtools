@@ -30,8 +30,8 @@ final class CloudLoginsMonitor: NSObject, UNUserNotificationCenterDelegate {
     var isSettingsShown = false
     /// Opens the panel directly on the Logins second view (invoked on notification body click while running).
     @ObservationIgnored var openLoginsView: (() -> Void)?
-    /// Opens the panel on its main page (invoked on a low-disk notification click while running).
-    @ObservationIgnored var openMainPage: (() -> Void)?
+    /// Opens the panel on the Build Folders view (invoked on a low-disk notification click while running).
+    @ObservationIgnored var openBuildFoldersView: (() -> Void)?
     /// Handles notification responses belonging to Keep Awake (category + action + launch flag).
     @ObservationIgnored var handleKeepAwakeNotification: ((String, String, Bool) -> Bool)?
 
@@ -208,7 +208,7 @@ final class CloudLoginsMonitor: NSObject, UNUserNotificationCenterDelegate {
             isLaunchNotification = false
         }
         if categoryIdentifier == SystemNotifier.lowDiskCategory {
-            if actionIdentifier == UNNotificationDefaultActionIdentifier, !isLaunchNotification { openMainPage?() }
+            if actionIdentifier == UNNotificationDefaultActionIdentifier, !isLaunchNotification { openBuildFoldersView?() }
             return
         }
         if handleKeepAwakeNotification?(categoryIdentifier, actionIdentifier, isLaunchNotification) == true {

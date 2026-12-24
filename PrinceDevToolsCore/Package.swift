@@ -71,6 +71,6 @@ let package = Package(
         .testTarget(name: "AgentWatcherTests", dependencies: ["AgentWatcher"]),
         .testTarget(name: "GitWorkTests", dependencies: ["GitWork"]),
         .testTarget(name: "PullRequestsTests", dependencies: ["PullRequests"]),
-        .testTarget(name: "BuildFoldersTests", dependencies: ["BuildFolders"])
+        .testTarget(name: "BuildFoldersTests", dependencies: ["BuildFolders", "GitWork"])
     ]
 )

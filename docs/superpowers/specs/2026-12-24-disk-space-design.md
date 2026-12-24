@@ -158,9 +158,10 @@ A row shows the first reason that holds, in this order, in place of its **Delete
   writes files even if no lock is recognised.
 - **One hour, not a day:** the folder that fills a disk is usually one from today, so a longer rule
   would block the deletion that matters most.
-- **"Couldn't check"** means the process list, a lock file or part of the folder can't be read. One
-  process without a path doesn't: it has exited (`ESRCH`) or its executable is already
-  gone (`ENOENT`). Any other error for one of the user's processes blocks.
+- **"Couldn't check"** means the process list, a lock file or part of the folder can't be read, or
+  that another volume is mounted inside it. One process without a path doesn't: it has exited
+  (`ESRCH`) or its executable is already gone (`ENOENT`). Any other error for one of the user's
+  processes blocks.
 
 ### Deleting
 
@@ -235,7 +236,7 @@ stays visible after a refresh or a relaunch.
   path and one that is gone.
 - **Blocks:** each reason, and each check failing; a lock under a `--target` folder; a named pipe or
   link named like a lock; a program running under `/private/tmp`; an exited process that doesn't
-  block; the first reason winning.
+  block; a `.git` in any case; the first reason winning.
 - **Deletion,** in a temporary folder: a folder replaced after the scan or just before the move, a
   tracked file inside, also in a linked worktree, under a path that starts with `:`, under a folder
   whose case differs from the index and with `GIT_INDEX_FILE` set, a failed `rename`, a move back

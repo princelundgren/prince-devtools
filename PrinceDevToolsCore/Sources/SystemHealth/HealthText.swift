@@ -60,6 +60,11 @@ public enum HealthText {
         ]
     }
 
+    /// The title and body of the notification for a drop to `freeBytes` on the startup disk.
+    public static func lowDiskNotification(freeBytes: UInt64, locale: Locale) -> (title: String, body: String) {
+        ("Startup disk is low on space", "\(fileSize(freeBytes, locale: locale)) free.")
+    }
+
     /// The line shown for a problem in the panel's message area.
     public static func message(_ message: HealthMessage, locale: Locale) -> String {
         switch message {

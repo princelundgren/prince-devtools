@@ -115,6 +115,12 @@ final class HealthTextTests: XCTestCase {
         XCTAssertEqual(card.accessibilityLabel, "CPU, 12 %, node at 98 % of a core, red")
     }
 
+    func testLowDiskNotificationSaysTheFreeSpaceAsTheDiskCardDoes() {
+        let content = HealthText.lowDiskNotification(freeBytes: 12_000_000_000, locale: english)
+        XCTAssertEqual(content.title, "Startup disk is low on space")
+        XCTAssertEqual(content.body, "12 GB free.")
+    }
+
     func testCardAccessibilityLabelNamesValueAndState() {
         let readings = HealthReadings(diskFreeBytes: 5_000_000_000)
         let result = cards(readings, status(disk: .red))

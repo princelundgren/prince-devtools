@@ -73,6 +73,18 @@ final class HealthSettingsTests: XCTestCase {
         }
     }
 
+    func testNotifyingOnLowDiskIsOnUnlessStoredAsOff() {
+        withDefaults { defaults in
+            XCTAssertTrue(HealthSettings(reading: defaults).notifiesLowDisk)
+            defaults.set("off", forKey: "systemHealth.notifiesLowDisk")
+            XCTAssertTrue(HealthSettings(reading: defaults).notifiesLowDisk, "a malformed value")
+            var settings = HealthSettings.defaults
+            settings.notifiesLowDisk = false
+            settings.save(to: defaults)
+            XCTAssertFalse(HealthSettings(reading: defaults).notifiesLowDisk)
+        }
+    }
+
     func testSaveRoundTrips() {
         withDefaults { defaults in
             let saved = HealthSettings(memoryRedLevel: .warning, cpuPercent: 90, cpuWindowMinutes: 10,

@@ -136,6 +136,11 @@ private final class FakeSystem: Sendable {
 }
 
 @MainActor
+private final class Reports {
+    var freeBytes: [UInt64] = []
+}
+
+@MainActor
 final class HealthMonitorTests: XCTestCase {
     private let gigabyte: UInt64 = 1_000_000_000
 
@@ -479,6 +484,167 @@ final class HealthMonitorTests: XCTestCase {
         XCTAssertEqual(monitor.status.messages, [.disk(freeBytes: 10 * gigabyte)])
         XCTAssertEqual(fake.reads(.processUsages), 0)
         XCTAssertTrue(monitor.culprits.isEmpty)
+        monitor.stop()
+    }
+
+    /// A monitor whose disk has `freeGB` free, and the free bytes of every drop it reports.
+    private func makeLowDiskMonitor(_ fake: FakeSystem, freeGB: UInt64) -> (HealthMonitor, Reports) {
+        setFree(freeGB, on: fake)
+        let (monitor, _) = makeMonitor(fake)
+        let reports = Reports()
+        monitor.onLowDisk = { reports.freeBytes.append($0) }
+        return (monitor, reports)
+    }
+
+    private func setFree(_ freeGB: UInt64?, on fake: FakeSystem) {
+        fake.set { $0.disk = freeGB.map { $0 * 1_000_000_000 } }
+    }
+
+    private func tick(_ monitor: HealthMonitor, _ fake: FakeSystem, freeGB: UInt64?) {
+        setFree(freeGB, on: fake)
+        monitor.tick()
+    }
+
+    func testLowDiskAtStartIsReportedOnceWhileItStaysLow() {
+        let fake = FakeSystem()
+        let (monitor, reports) = makeLowDiskMonitor(fake, freeGB: 12)
+
+        monitor.start()
+        tick(monitor, fake, freeGB: 11)
+        monitor.panelOpened()
+        monitor.panelTick()
+        monitor.wake()
+
+        XCTAssertEqual(reports.freeBytes, [12 * gigabyte])
+        monitor.stop()
+    }
+
+    func testADropIsReportedFromTheTickThePanelAndWake() {
+        let fake = FakeSystem()
+        let (monitor, reports) = makeLowDiskMonitor(fake, freeGB: 100)
+        monitor.start()
+
+        tick(monitor, fake, freeGB: 29)
+        tick(monitor, fake, freeGB: 40)
+        setFree(28, on: fake)
+        monitor.panelOpened()
+        tick(monitor, fake, freeGB: 40)
+        setFree(27, on: fake)
+        monitor.panelTick()
+        tick(monitor, fake, freeGB: 40)
+        monitor.sleep()
+        setFree(26, on: fake)
+        monitor.wake()
+
+        XCTAssertEqual(reports.freeBytes, [29, 28, 27, 26].map { $0 * gigabyte })
+        monitor.stop()
+    }
+
+    func testADropEndsOnlyPastTheClearMargin() {
+        let fake = FakeSystem()
+        let (monitor, reports) = makeLowDiskMonitor(fake, freeGB: 29)
+        monitor.start()
+
+        tick(monitor, fake, freeGB: 31)
+        tick(monitor, fake, freeGB: 28)
+        XCTAssertEqual(reports.freeBytes, [29 * gigabyte], "31 GB is inside the 2 GB margin")
+        tick(monitor, fake, freeGB: 32)
+        tick(monitor, fake, freeGB: 27)
+
+        XCTAssertEqual(reports.freeBytes, [29 * gigabyte, 27 * gigabyte])
+        monitor.stop()
+    }
+
+    func testADropAfterAFailedReadingIsReported() {
+        let fake = FakeSystem()
+        let (monitor, reports) = makeLowDiskMonitor(fake, freeGB: 40)
+        monitor.start()
+
+        tick(monitor, fake, freeGB: nil)
+        tick(monitor, fake, freeGB: 29)
+
+        XCTAssertEqual(reports.freeBytes, [29 * gigabyte])
+        monitor.stop()
+    }
+
+    func testAFailedReadingDoesNotEndADrop() {
+        let fake = FakeSystem()
+        let (monitor, reports) = makeLowDiskMonitor(fake, freeGB: 29)
+        monitor.start()
+
+        tick(monitor, fake, freeGB: nil)
+        tick(monitor, fake, freeGB: 31)
+        tick(monitor, fake, freeGB: nil)
+        tick(monitor, fake, freeGB: 28)
+
+        XCTAssertEqual(reports.freeBytes, [29 * gigabyte])
+        monitor.stop()
+    }
+
+    func testRaisingTheThresholdOverTheFreeSpaceCountsAsAlreadyInADrop() {
+        let fake = FakeSystem()
+        let (monitor, reports) = makeLowDiskMonitor(fake, freeGB: 40)
+        monitor.start()
+
+        monitor.settings.diskFreeGB = 50
+        tick(monitor, fake, freeGB: 39)
+        XCTAssertEqual(reports.freeBytes, [])
+        tick(monitor, fake, freeGB: 52)
+        tick(monitor, fake, freeGB: 49)
+
+        XCTAssertEqual(reports.freeBytes, [49 * gigabyte])
+        monitor.stop()
+    }
+
+    func testLoweringTheThresholdUnderTheFreeSpaceEndsTheDrop() {
+        let fake = FakeSystem()
+        let (monitor, reports) = makeLowDiskMonitor(fake, freeGB: 29)
+        monitor.start()
+
+        monitor.settings.diskFreeGB = 28
+        tick(monitor, fake, freeGB: 27)
+
+        XCTAssertEqual(reports.freeBytes, [29 * gigabyte, 27 * gigabyte])
+        monitor.stop()
+    }
+
+    func testAThresholdChangeAfterAFailedReadingRebasesOnTheLastGoodOne() {
+        let fake = FakeSystem()
+        let (monitor, reports) = makeLowDiskMonitor(fake, freeGB: 40)
+        monitor.start()
+        tick(monitor, fake, freeGB: nil)
+
+        monitor.settings.diskFreeGB = 50
+        tick(monitor, fake, freeGB: 40)
+
+        XCTAssertEqual(reports.freeBytes, [])
+        monitor.stop()
+    }
+
+    func testAThresholdSetBeforeTheFirstReadingStillReportsAtStart() {
+        let fake = FakeSystem()
+        let (monitor, reports) = makeLowDiskMonitor(fake, freeGB: 40)
+
+        monitor.settings.diskFreeGB = 50
+        monitor.start()
+
+        XCTAssertEqual(reports.freeBytes, [40 * gigabyte])
+        monitor.stop()
+    }
+
+    func testADropWhileNotificationsAreOffIsNotReportedOnceTheyAreTurnedOn() {
+        let fake = FakeSystem()
+        let (monitor, reports) = makeLowDiskMonitor(fake, freeGB: 29)
+        monitor.settings.notifiesLowDisk = false
+        monitor.start()
+
+        monitor.settings.notifiesLowDisk = true
+        monitor.tick()
+        XCTAssertEqual(reports.freeBytes, [])
+        tick(monitor, fake, freeGB: 40)
+        tick(monitor, fake, freeGB: 28)
+
+        XCTAssertEqual(reports.freeBytes, [28 * gigabyte])
         monitor.stop()
     }
 

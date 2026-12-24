@@ -105,8 +105,9 @@ to `CloudLogins` (owner, 2026-12-06):
    (`{"com.apple.security.automation.apple-events":true}`) on the app bundle, and verifies zero
    entitlements on all remaining nested executables and bundles under `Contents/Frameworks`.
 3. **Notifications:** `CloudLogins` posts macOS notifications for expiring logins, custom logins
-   waiting for **Done** or approval, and state-save failures. System Health, LocalServers and
-   Containers still post no notifications.
+   waiting for **Done** or approval, and state-save failures. LocalServers and Containers still
+   post no notifications; System Health posts only the low-space one
+   (`2026-12-24-disk-space-design.md`).
 
 ## Approaches
 
@@ -264,8 +265,8 @@ Session lengths use one list everywhere: 8 hours, 12 hours, 1 day, 3 days, 7 day
 ## Notifications and working hours
 
 - `UNUserNotificationCenter.current().delegate` is installed at launch (needed for
-  notification-triggered launches), while `requestAuthorization()` and the "Notifications off"
-  banner check run only once at least one login is tracked.
+  notification-triggered launches), while Cloud Logins' own `requestAuthorization()` and the
+  "Notifications off" banner check run only once at least one login is tracked.
 - One grouped notification when logins enter their warning window (or at launch / wake /
   working-hours start for ones that passed while asleep or closed), with a **Log In** action that
   starts those logins. Clicking the notification body while the app is running opens the panel

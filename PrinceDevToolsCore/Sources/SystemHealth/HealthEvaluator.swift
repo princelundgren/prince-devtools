@@ -203,11 +203,16 @@ public struct HealthEvaluator: Sendable {
             isDiskRed = false
             return .notKnown
         }
-        let free = Double(freeBytes)
-        let threshold = Double(settings.diskFreeGB) * Self.bytesPerGB
-        let clearAt = Double(settings.diskFreeGB + Self.diskClearMarginGB) * Self.bytesPerGB
-        isDiskRed = free < threshold || (isDiskRed && free < clearAt)
+        isDiskRed = Self.isDiskLow(freeBytes: freeBytes, thresholdGB: settings.diskFreeGB, wasLow: isDiskRed)
         return isDiskRed ? .red : .green
+    }
+
+    /// Low below `thresholdGB`, and once low until the clear margin above it.
+    static func isDiskLow(freeBytes: UInt64, thresholdGB: Int, wasLow: Bool) -> Bool {
+        let free = Double(freeBytes)
+        let threshold = Double(thresholdGB) * bytesPerGB
+        let clearAt = Double(thresholdGB + diskClearMarginGB) * bytesPerGB
+        return free < threshold || (wasLow && free < clearAt)
     }
 
     private mutating func processesState(count: Int?, limit: Int?, settings: HealthSettings) -> CardState {

@@ -44,8 +44,9 @@ single app must not become overwhelming (owner).
 
 - History, graphs or trends.
 - Notifications for System Health, LocalServers and Containers: the icon and the panel are the
-  signal. Cloud Logins (owner, 2026-12-06; `2026-12-06-cloud-logins-design.md`) and Keep Awake
-  (owner, 2026-12-07; `2026-12-07-keep-awake-design.md`) are the exceptions.
+  signal. The exceptions are Cloud Logins (owner, 2026-12-06; `2026-12-06-cloud-logins-design.md`),
+  Keep Awake (owner, 2026-12-07; `2026-12-07-keep-awake-design.md`) and System Health's low disk
+  space (owner, 2026-12-24; `2026-12-24-disk-space-design.md`).
 - Stopping or killing processes from the panel (owner): Activity Monitor does that. The server
   list is the one exception (owner, 2026-11-27), since Activity Monitor can't be opened with a
   process selected: see `2026-11-26-localhost-servers-design.md`.
@@ -369,7 +370,8 @@ once per panel opening. Until it is found, the message shows without its culprit
 
 ### Settings
 
-The System health pane holds every threshold (owner), each with a range, clamped when read from
+The System health pane holds the low-space notification's switch, on by default, and every
+threshold (owner), each threshold with a range, clamped when read from
 `UserDefaults` as prince-sleepless does: the memory level for red (critical, or warning for a
 stricter user), CPU 50 to 100 % and its window (1 to 15 min), one process's share of a core 50 to
 400 % (default 90 %), free disk 5 to 500 GB, the process share 50 to 95 %. A change is evaluated
@@ -475,11 +477,11 @@ so the 60 s tick alone shows as 1.2 a minute.
   uneven sample spacing, before the window fills, a span up to 10 s short of it, after wake and
   after a window change; the
   hysteresis margins for CPU, disk and processes; the sysctl's known and unknown values; Settings
-  clamping; the message order; a message clearing when its cause ends; the Mach-time conversion for
-  the culprit; a busy process turning red only after a full window of minutes over the threshold,
-  a quieter minute resetting it, its clearing margin, a reused pid, the scan skipped below the gate,
-  a name read only for a red process, the Mach-time conversion for it, a scan older than the last
-  one ignored.
+  clamping; the low-space notification's drops and switch; the message order; a message clearing
+  when its cause ends; the Mach-time conversion for the culprit; a busy process turning red only
+  after a full window of minutes over the threshold, a quieter minute resetting it, its clearing
+  margin, a reused pid, the scan skipped below the gate, a name read only for a red process, the
+  Mach-time conversion for it, a scan older than the last one ignored.
 - **Manual checks on a real Mac:**
   - Memory handling with `sudo memory_pressure -S -l warn` and `-l critical` (simulated; it
     needs root). The simulated level moves Activity Monitor's graph too, so the real

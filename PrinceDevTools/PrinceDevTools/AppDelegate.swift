@@ -63,6 +63,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         pullRequests = PullRequestsMonitor()
         updater = Updater(coordinator: cloudLogins.coordinator, keepAwake: keepAwake)
         super.init()
+        monitor.onLowDisk = { freeBytes in
+            Task { await SystemNotifier.postLowDisk(freeBytes: freeBytes) }
+        }
+        cloudLogins.openMainPage = { [weak self] in self?.showPanelOnMainPage() }
         cloudLogins.openLoginsView = { [weak self] in self?.showPanelOnLoginsView() }
         keepAwake.openKeepAwakeView = { [weak self] in self?.showPanelOnKeepAwakeView() }
         cloudLogins.handleKeepAwakeNotification = { [weak self] category, action, isLaunch in
@@ -292,6 +296,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         if popover.isShown {
             popover.performClose(nil)
         } else {
+            showPanel()
+        }
+    }
+
+    private func showPanelOnMainPage() {
+        statusItem?.makeVisible()
+        guard statusItem?.button != nil else { return }
+        servers.hideList()
+        containers.hideList()
+        cloudLogins.hideView()
+        keepAwake.hideView()
+        aiUsage.hideView()
+        sessions.hideView()
+        agents.hideView()
+        gitWork.hideView()
+        pullRequests.hideView()
+        if !popover.isShown {
             showPanel()
         }
     }

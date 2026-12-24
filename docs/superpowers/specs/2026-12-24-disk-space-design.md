@@ -1,5 +1,16 @@
 ---
-status: draft
+status: building
+verified: 2026-12-24
+governs:
+  - PrinceDevToolsCore/Sources/SystemHealth/DiskDrop.swift
+  - PrinceDevToolsCore/Sources/SystemHealth/HealthEvaluator.swift
+  - PrinceDevToolsCore/Sources/SystemHealth/HealthMonitor.swift
+  - PrinceDevToolsCore/Sources/SystemHealth/HealthSettings.swift
+  - PrinceDevToolsCore/Sources/SystemHealth/HealthText.swift
+  - PrinceDevTools/PrinceDevTools/AppDelegate.swift
+  - PrinceDevTools/PrinceDevTools/CloudLoginsMonitor.swift
+  - PrinceDevTools/PrinceDevTools/Notifications.swift
+  - PrinceDevTools/PrinceDevTools/SystemHealthSettingsPane.swift
 ---
 
 # PrinceDevTools: Disk Space design
@@ -61,8 +72,9 @@ Checked on 2026-12-24.
   the panel is open. A message caused by changing the threshold in Settings posts nothing, since
   the user is looking at it.
 - **Once per drop:** System Health's hysteresis decides. The message clears 2 GB above the
-  threshold, and only a new drop after that notifies again. A failed reading, which clears the red
-  today, neither ends a drop nor starts one.
+  threshold, and only a new drop after that notifies again. Lowering the threshold to or below the
+  free space ends the drop too. A failed reading, which clears the red today, neither ends a drop
+  nor starts one.
 - **Text:** title "Startup disk is low on space", body "12 GB free." Once Build Folders exists, the
   body adds the two largest folders, whether or not they can be deleted now: "Largest build folders:
   api (68 GB, in use), web (4 GB)." Names pass through `DisplayText.sanitized` here, in the disk

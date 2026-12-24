@@ -17,7 +17,8 @@ watcher, git work and pull requests.
 - **System health** as a panel of cards: memory pressure, CPU (averaged over minutes for the whole
   Mac, and checked minute by minute for any one of your processes that keeps a core busy), free
   disk space, and your process count against the macOS limit, each against a threshold you can
-  change in Settings.
+  change in Settings. A notification tells you when free disk space drops below its threshold,
+  unless you turn it off there.
 - **When something needs attention**, the affected metric or control highlights the problem and,
   where a process is behind it, names the process most responsible, with inline **Activity Monitor**
   or **Log In** actions.

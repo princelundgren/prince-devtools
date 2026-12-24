@@ -1,8 +1,8 @@
 import SwiftUI
 import SystemHealth
 
-/// Settings → System Health: every threshold. A change is saved and evaluated at once by
-/// `HealthMonitor.settings`; each stepper stops at its range.
+/// Settings → System Health: every threshold and the low-space notification switch. A change is
+/// saved and evaluated at once by `HealthMonitor.settings`; each stepper stops at its range.
 struct SystemHealthSettingsPane: View {
     @Bindable var monitor: HealthMonitor
 
@@ -32,6 +32,7 @@ struct SystemHealthSettingsPane: View {
                 Stepper(
                     "Less than \(monitor.settings.diskFreeGB) GB free",
                     value: $monitor.settings.diskFreeGB, in: HealthSettings.diskFreeRange, step: 5)
+                Toggle("Notify when space is low", isOn: $monitor.settings.notifiesLowDisk)
             }
             Section("Processes") {
                 Stepper(

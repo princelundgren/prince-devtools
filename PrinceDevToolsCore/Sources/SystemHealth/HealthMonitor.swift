@@ -23,19 +23,28 @@ public final class HealthMonitor {
     public private(set) var status: HealthStatus
     /// The process behind each shown message that has one; a cause's entry goes when its message does.
     public private(set) var culprits: [HealthCause: Culprit] = [:]
-    /// The thresholds. Setting them saves them to the monitor's defaults and re-evaluates at once.
+    /// The user's settings. Setting them saves them to the monitor's defaults and re-evaluates at once.
     public var settings: HealthSettings {
         didSet {
             settings.save(to: defaults)
+            if settings.diskFreeGB != oldValue.diskFreeGB { diskDrop.rebase(thresholdGB: settings.diskFreeGB) }
             readings.cpu = cpuRing.average(over: settings.cpuWindow)
             readings.busyProcess = busiestProcess()
             evaluate()
         }
     }
 
+    /// Called on the main actor with the free bytes when a reading starts a drop below
+    /// ``HealthSettings/diskFreeGB``, if ``HealthSettings/notifiesLowDisk`` is on. A drop ends once
+    /// space recovers past the disk card's clear margin or the threshold is lowered to or below the free
+    /// space; a failed reading neither starts nor ends one, and changing a setting never calls it. It
+    /// runs before ``status`` is updated for that reading. Set it before ``start()``.
+    @ObservationIgnored public var onLowDisk: ((_ freeBytes: UInt64) -> Void)?
+
     private let source: HealthSource
     private let defaults: UserDefaults
     @ObservationIgnored private var evaluator = HealthEvaluator()
+    @ObservationIgnored private var diskDrop = DiskDrop()
     @ObservationIgnored private var cpuRing = CPURing()
     @ObservationIgnored private var tickTimer: Timer?
     @ObservationIgnored private var panelTickTimer: Timer?
@@ -171,9 +180,18 @@ public final class HealthMonitor {
 
     private func readPolledMetrics() {
         readings.processCount = source.processCount()
-        readings.diskFreeBytes = source.diskFreeBytes()
+        readDiskFree()
         readings.swapUsedBytes = source.swapUsedBytes()
         readings.memory = source.memoryLevel()
+    }
+
+    private func readDiskFree() {
+        readings.diskFreeBytes = source.diskFreeBytes()
+        guard let free = readings.diskFreeBytes,
+            diskDrop.starts(freeBytes: free, thresholdGB: settings.diskFreeGB),
+            settings.notifiesLowDisk
+        else { return }
+        onLowDisk?(free)
     }
 
     private func appendCPUSample() {

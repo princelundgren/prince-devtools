@@ -1,6 +1,7 @@
 import AgentWatcher
 import AIUsage
 import AppKit
+import BuildFolders
 import CloudLogins
 import Containers
 import GitWork
@@ -29,6 +30,7 @@ struct PanelView: View {
     let agents: AgentWatcherMonitor
     let gitWork: GitWorkMonitor
     let pullRequests: PullRequestsMonitor
+    let buildFolders: BuildFoldersMonitor
     let loginsSession: PanelSession
     let updater: Updater
     /// Add Logins…: opens Settings → Cloud Logins (Logins tab) with its `+` menu popped open.
@@ -66,6 +68,8 @@ struct PanelView: View {
                 AgentsView(agents: agents)
             } else if gitWork.isViewShown {
                 GitWorkView(gitWork: gitWork, openGitWorkSettings: openGitWorkSettings)
+            } else if buildFolders.isViewShown {
+                BuildFoldersView(buildFolders: buildFolders, openGitWorkSettings: openGitWorkSettings)
             } else if pullRequests.isViewShown {
                 PullRequestsView(
                     pullRequests: pullRequests,
@@ -157,6 +161,8 @@ struct PanelView: View {
                     ToolGroupDivider()
                     gitWorkRow
                     ToolGroupDivider()
+                    buildFoldersRow
+                    ToolGroupDivider()
                     pullRequestsRow
                 }
             }
@@ -228,6 +234,19 @@ struct PanelView: View {
             detail: card.detail,
             accessibilityLabel: card.accessibilityLabel,
             action: CardAction(accessibilityHint: "Opens Git repositories and worktrees", perform: gitWork.showView))
+    }
+
+    private var buildFoldersRow: some View {
+        let card = BuildFolderText.card(
+            buildFolders.scans.latest, isScanning: buildFolders.scans.isScanning, locale: .current)
+        return ToolRowView(
+            title: BuildFolderText.title,
+            systemImage: BuildFolderText.symbolName,
+            tone: card.isUnknown ? .notKnown : .info,
+            value: card.value,
+            detail: card.detail,
+            accessibilityLabel: card.accessibilityLabel,
+            action: CardAction(accessibilityHint: "Opens build folders", perform: buildFolders.showView))
     }
 
     private var pullRequestsRow: some View {

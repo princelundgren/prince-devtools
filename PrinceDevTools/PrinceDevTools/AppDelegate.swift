@@ -223,6 +223,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             agents: agents,
             gitWork: gitWork,
             pullRequests: pullRequests,
+            buildFolders: buildFolders,
             loginsSession: loginsSession,
             updater: updater,
             addLogins: { [weak self] in self?.showSettingsOpeningAddMenu() },
@@ -318,6 +319,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         sessions.hideView()
         agents.hideView()
         gitWork.hideView()
+        buildFolders.hideView()
         pullRequests.hideView()
         if !popover.isShown {
             showPanel()
@@ -343,6 +345,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         sessions.hideView()
         agents.hideView()
         gitWork.hideView()
+        buildFolders.hideView()
         pullRequests.hideView()
         keepAwake.showView()
         if !popover.isShown {
@@ -358,6 +361,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         sessions.hideView()
         agents.hideView()
         gitWork.hideView()
+        buildFolders.hideView()
         pullRequests.hideView()
         cloudLogins.showView()
     }

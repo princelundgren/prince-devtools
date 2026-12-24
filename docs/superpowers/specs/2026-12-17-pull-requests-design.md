@@ -210,7 +210,7 @@ PRs in `PullRequestsView` are sorted by urgency tier ascending, then `updatedAt`
 
 ## UI
 
-- **First page (`MONITORS` column in `PanelView`, below `Git Work`):** `ToolRowView` titled
+- **First page (`MONITORS` column in `PanelView`, below `Build Folders`):** `ToolRowView` titled
   **Pull Requests** (`arrow.triangle.pull` SF Symbol):
   - All categories disabled: value `"Off"`, detail `"Enable in Settings"`, tone `.info`.
   - `.notInstalled`: value `"gh not found"`, detail `"Install GitHub CLI"`, tone `.notKnown`.

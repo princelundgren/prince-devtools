@@ -194,7 +194,7 @@ single app must not become overwhelming (owner).
 │ │ !  Logins      1 exp  › │ │ ✨ AI Usage      100 % max › │ │  list (hairlines,
 │ │    user@example.com     │ │    Provider · Weekly         │ │  no per-row boxes)
 │ │    [ Log In ]           │ ├──────────────────────────────┤ │
-│ └─────────────────────────┘ │ … Agents / Git / PRs         │ │
+│ └─────────────────────────┘ │ … Agents / Git / Build / PRs │ │
 │ ┌─────────────────────────┐ └──────────────────────────────┘ │
 │ │ 🗂 Sessions    6 live › │                                  │
 │ └─────────────────────────┘                                  │
@@ -238,14 +238,15 @@ single app must not become overwhelming (owner).
     when saved sessions are not currently running.
   - **Monitors (right column)**: one calm grouped surface (`ToolGroupView`) with hairline dividers
     and borderless hover rows (`ToolRowView`) for **Servers**, **Containers**, **AI Usage**,
-    **Agents**, **Git Work**, and **Pull Requests**.
+    **Agents**, **Git Work**, **Build Folders**, and **Pull Requests**.
   States use distinct symbols as well as colour (yellow, red, and active accents), with Increase
   Contrast variants, and each element exposes a concise VoiceOver label and hint.
 - **A tool that opens a second view** (Keep Awake, `2026-12-07-keep-awake-design.md`,
   Servers, `2026-11-26-localhost-servers-design.md`, Containers,
   `2026-11-27-containers-design.md`, Logins, `2026-12-06-cloud-logins-design.md`, AI Usage,
   `2026-12-08-ai-usage-design.md`, Sessions, `2026-12-08-session-restore-design.md`, Agents,
-  `2026-12-16-agent-watcher-design.md`, Git Work, `2026-12-17-git-work-design.md`, and Pull
+  `2026-12-16-agent-watcher-design.md`, Git Work, `2026-12-17-git-work-design.md`, Build Folders,
+  `2026-12-24-disk-space-design.md`, and Pull
   Requests, `2026-12-17-pull-requests-design.md`): a click shows the panel's second view in place of the bento
   grid, under a header with Back and the tool's title. The update banner (when ready) stays, the
   panel keeps its 520 pt width, and it opens on the main page each time (except when a Cloud Logins
@@ -406,7 +407,9 @@ Owner's requirement: no idle CPU, few idle wakeups, low RAM, no leaks.
   keep running beside it. The servers tool scans once as the panel opens and every 2 s while its
   list is shown (`2026-11-26-localhost-servers-design.md`, "When it scans"), and the containers
   tool reads the runtimes' sockets on the same occasions, but never runs two scans at once
-  (`2026-11-27-containers-design.md`, "When it scans").
+  (`2026-11-27-containers-design.md`, "When it scans"). Build Folders walks its folders as the
+  panel opens, on Refresh, after a deletion and on a drop in free disk space, at `.background`
+  priority and with no timer (`2026-12-24-disk-space-design.md`, "When it scans").
 - **No subprocesses in System Health, LocalServers, Containers, AIUsage, SessionRestore's
   discovery/snapshotting, or AgentWatcher's discovery/watching**; Cloud Logins runs the cloud
   CLIs directly by executable and argument list (never through a shell string) for user-initiated

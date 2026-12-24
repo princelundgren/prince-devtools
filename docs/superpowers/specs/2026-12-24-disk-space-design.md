@@ -226,7 +226,8 @@ characters is refused.
 ### Panel
 
 - **Row** in `MONITORS`, below Git Work: **Build Folders**, value the total size, detail the largest
-  folder. It never raises the menu bar icon; System Health does that.
+  folder, or "Couldn't finish deleting" while a deletion is unfinished, or "Left in Moving, not
+  deleted" while a folder is stranded there. It never raises the menu bar icon; System Health does that.
 - **View:** Back, title, **Refresh**, then rows sorted by size: project or repository name, kind,
   worktree or folder, size, last use, and **Delete…** or the blocking reason. The context menu has
   Show in Finder and Copy Path.

@@ -54,7 +54,7 @@ let package = Package(
             swiftSettings: [.swiftLanguageMode(.v6)]),
         .target(
             name: "BuildFolders",
-            dependencies: ["GitWork"],
+            dependencies: ["GitWork", "SystemHealth"],
             swiftSettings: [.swiftLanguageMode(.v6)]),
         .executableTarget(
             name: "print-keepawake-requirement",

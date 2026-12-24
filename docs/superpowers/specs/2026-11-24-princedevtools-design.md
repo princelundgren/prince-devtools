@@ -369,7 +369,8 @@ once per panel opening. Until it is found, the message shows without its culprit
   culprit lines passes through `DisplayText.sanitized` (replacing control, bidi-control,
   line-separator, and paragraph-separator scalars with U+FFFD and capping at 1,024 UTF-8 bytes).
 - **Disk:** no culprit and no button; the message says how much is free. macOS documents no way
-  to open Storage settings.
+  to open Storage settings. A note under the health strip names the largest build folder and opens
+  Build Folders (`2026-12-24-disk-space-design.md`, "Panel").
 
 ### Settings
 

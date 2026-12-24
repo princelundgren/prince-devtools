@@ -85,6 +85,9 @@ struct PanelView: View {
         }
         .padding()
         .frame(width: Self.width)
+        .onChange(of: monitor.status.disk == .red) { _, isLow in
+            if isLow { buildFolders.diskBecameLow() }
+        }
     }
 
     private func updateBanner(version: String) -> some View {
@@ -132,8 +135,18 @@ struct PanelView: View {
                         gauge: card.gauge,
                         accessibilityLabel: card.accessibilityLabel)
                 },
-                notes: healthStripNotes(monitor, locale: .current))
+                notes: healthStripNotes(monitor, locale: .current),
+                link: largestBuildFolderLink)
         }
+    }
+
+    private var largestBuildFolderLink: HealthMetricLink? {
+        guard monitor.status.disk == .red,
+              let note = BuildFolderText.diskNote(buildFolders.scans.latest, locale: .current)
+        else { return nil }
+        return HealthMetricLink(
+            text: note,
+            action: CardAction(accessibilityHint: "Opens build folders", perform: buildFolders.showView))
     }
 
     private var bentoColumns: some View {

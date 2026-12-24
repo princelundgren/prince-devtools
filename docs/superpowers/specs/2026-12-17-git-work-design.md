@@ -89,6 +89,9 @@ one-click Reveal in Finder, Copy Path, and confirmed removal of clean linked wor
 All Git commands invoke `/usr/bin/git` directly by executable path and argument list (never through
 a shell string), with environment `GIT_TERMINAL_PROMPT=0` and `LC_ALL=C`.
 
+The runner and the discovery have a second user, Build Folders
+(`2026-12-24-disk-space-design.md`), which gives the runner an environment of its own to start from.
+
 Every read command passes `--no-optional-locks` and `-c core.fsmonitor=false`:
 
 1. **Worktrees (once per main repository):**

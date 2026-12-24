@@ -13,6 +13,7 @@ governs:
   - PrinceDevTools/PrinceDevTools/SystemHealthSettingsPane.swift
   - PrinceDevToolsCore/Sources/BuildFolders/**
   - PrinceDevTools/PrinceDevTools/BuildFoldersMonitor.swift
+  - PrinceDevTools/PrinceDevTools/BuildFoldersView.swift
 ---
 
 # PrinceDevTools: Disk Space design

@@ -127,6 +127,13 @@ struct BuildFolderTextTests {
         #expect(xcode == rust + "\n\nIts test results and logs are deleted too.")
     }
 
+    @Test("the empty state says where it looked")
+    func emptyState() {
+        #expect(BuildFolderText.emptyState(hasGitWorkFolders: true).detail
+            == "Nothing was found in your Git Work folders or Xcode's DerivedData.")
+        #expect(BuildFolderText.emptyState(hasGitWorkFolders: false).detail == "Nothing was found in Xcode's DerivedData.")
+    }
+
     @Test("each deletion error says why", arguments: [
         (BuildFolderDeletionError.changed, "It changed since the scan."),
         (.blocked(.building), "Checked again just now: building."),

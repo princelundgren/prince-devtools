@@ -139,6 +139,15 @@ public enum BuildFolderText {
     public static let unfinishedTitle = "Couldn't finish deleting"
     /// Heads a folder left in `Moving`.
     public static let strandedTitle = "Left in Moving, not deleted"
+    /// Shown while Git Work has no folders.
+    public static let onlyDerivedData =
+        "Only Xcode DerivedData is listed. Add folders in Git Work to list Rust targets."
+
+    /// What an empty list says.
+    public static func emptyState(hasGitWorkFolders: Bool) -> (title: String, detail: String) {
+        let places = hasGitWorkFolders ? "your Git Work folders or Xcode's DerivedData" : "Xcode's DerivedData"
+        return ("No build folders", "Nothing was found in \(places).")
+    }
 
     /// The note under the health strip while the disk is low; `nil` without folders.
     public static func diskNote(_ scan: BuildFolderScan?, locale: Locale) -> String? {

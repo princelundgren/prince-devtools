@@ -1,12 +1,18 @@
 import Darwin
 import Foundation
 import GitWork
+import os
 
 /// The build folders of one scan.
 public struct BuildFolderScan: Equatable, Sendable {
     /// Largest first.
     public let folders: [BuildFolder]
+    /// Confirmed deletions that left something in `Deleting` and aren't running now.
+    public let unfinished: [BuildFolderLeftover]
+    /// Folders left in `Moving`, which nothing deletes: show their paths.
+    public let stranded: [BuildFolderLeftover]
 
+    /// The size of ``folders``; leftovers aren't counted.
     public var totalBytes: UInt64 {
         folders.reduce(0) { $0 + $1.sizeBytes }
     }
@@ -22,8 +28,10 @@ public struct BuildFolderScan: Equatable, Sendable {
 public final class BuildFolderService: Sendable {
     private static let justUsedInterval: TimeInterval = 3_600
 
-    private let locations: BuildFolderLocations
-    private let system: BuildFolderSystem
+    let locations: BuildFolderLocations
+    let system: BuildFolderSystem
+    /// The names in `Moving` and `Deleting` that a running deletion owns.
+    let inFlight = OSAllocatedUnfairLock(initialState: Set<String>())
 
     /// Keep one instance: it knows which removals are running.
     public convenience init(locations: BuildFolderLocations) {
@@ -39,20 +47,27 @@ public final class BuildFolderService: Sendable {
     /// use and what blocks a deletion. Runs no subprocess. With no Git Work folders, only
     /// DerivedData is listed. Throws only `CancellationError`.
     public func scan(gitWork: GitWorkSettings) async throws -> BuildFolderScan {
-        guard let device = system.homeDevice(locations.home) else { return BuildFolderScan(folders: []) }
-        var listed = try RustListing(device: device)
-            .folders(under: gitWork.rootFolders, maxDepth: gitWork.clampedMaxDepth)
-        listed += try DerivedDataListing(device: device).folders(at: locations)
+        var listed: [ListedFolder] = []
+        if let device = system.homeDevice(locations.home) {
+            listed = try RustListing(device: device)
+                .folders(under: gitWork.rootFolders, maxDepth: gitWork.clampedMaxDepth)
+            listed += try DerivedDataListing(device: device).folders(at: locations)
+        }
         let processes = RunningExecutables(system.processes)
-        let folders = try listed.map { try inspect($0, processes: processes) }
+        let folders = try listed.map { try inspect($0, processes: { processes }) }
+        let unfinished = try leftovers(in: "Deleting")
+        let stranded = try leftovers(in: "Moving")
         try Task.checkCancellation()
         return BuildFolderScan(
-            folders: folders.sorted { ($1.sizeBytes, $0.path) < ($0.sizeBytes, $1.path) })
+            folders: folders.sorted { ($1.sizeBytes, $0.path) < ($0.sizeBytes, $1.path) },
+            unfinished: unfinished,
+            stranded: stranded)
     }
 
+    /// `processes` is asked after the folder is walked.
     func inspect(
         _ folder: ListedFolder,
-        processes: RunningExecutables,
+        processes: () -> RunningExecutables,
         holding locks: CargoLocks? = nil
     ) throws -> BuildFolder {
         let contents = try FolderContents.read(folder.path, holding: locks)
@@ -63,7 +78,7 @@ public final class BuildFolderService: Sendable {
             kind: folder.kind,
             sizeBytes: contents.allocatedBytes,
             lastUsed: contents.newestChange,
-            blocker: blocker(for: folder, contents: contents, processes: processes))
+            blocker: blocker(for: folder, contents: contents, processes: processes()))
     }
 
     private func blocker(

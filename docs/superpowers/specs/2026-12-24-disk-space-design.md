@@ -167,23 +167,26 @@ A row shows the first reason that holds, in this order, in place of its **Delete
 
 1. **Confirm**, in the panel: the full path, "up to" the size, and that the next build starts from
    scratch. For DerivedData, also that its test results and logs go.
-2. **Check again:** the folder is still the one scanned (same device and inode), still passes "What
-   is listed", and nothing blocks it. For Rust, `git -C <root> ls-files -- ':(literal,icase)<path in
-   root>'` through Git Work's runner, with every inherited `GIT_*` variable removed, must succeed
-   and print nothing. Each part closes a way to miss tracked files with nothing printed and exit
-   code 0: `literal`, a path that starts with `:`; `icase`, a folder whose case differs from Git's
-   index; the variables, another index or repository; and `<root>`, which is the worktree that holds
-   the folder, not the main one. The Cargo locks taken here are held until step 3 is done.
+2. **Check again.** For Rust, Git is asked first and neither the folder's own repository nor one
+   above it may track anything there, as below, so that nothing slow sits between the next checks and
+   the move. Git never fetches: in a partial clone it would download missing trees, running the
+   command the repository names in `remote.<name>.uploadpack`. `GIT_NO_LAZY_FETCH=1` stops that, an
+   empty `GIT_ALLOW_PROTOCOL` does for a Git too old to know it, and the folder is then refused. Then
+   the folder is still the one scanned (same device and inode), still passes "What is listed", and
+   nothing blocks it, with the process list read after the folder walk. The Cargo locks taken here
+   are held until step 3 is done.
 3. **Move** it with one `rename` into `~/Library/Caches/<bundle id>/Moving/<uuid>`, then compare
    device and inode again. Every folder from the home folder down to `Moving` and `Deleting` must be
    a real folder on the home folder's volume, not a link, since a volume mounted there holds files no
    deletion put there. The right folder goes on to `Deleting/<uuid>`. Any other is moved back
    with `renamex_np` and `RENAME_EXCL`, since a plain `rename` replaces an empty folder; if the path
-   is taken by then, it stays in `Moving`. Either way the view shows an error. A build that starts
+   is taken by then, it stays in `Moving`. A folder that can't go on to `Deleting` is moved back the
+   same way. In each case the view shows an error. A build that starts
    now makes a fresh folder instead of racing the deletion.
 4. **Remove** it from `Deleting` in the background, without following links, and making read-only
-   folders inside it writable first, since `FileManager.removeItem` fails on them. Closing the panel
-   doesn't stop this.
+   folders inside it writable first, since `FileManager.removeItem` fails on them. Only the volume
+   `Deleting` is on is entered, so a volume mounted at or in the folder keeps its files. Closing the
+   panel doesn't stop this.
 
 **At launch,** what a quit or crash left in `Deleting` is removed, since the user confirmed it and
 step 3 checked it: only direct children with a UUID name, and only after step 3's check of the folders.
@@ -193,6 +196,30 @@ The Trash is not used: it frees no space until it is emptied. An error before th
 folder where it was. After it, the row says "Couldn't finish deleting", with its size and **Try
 Again**. Every scan lists what is in `Deleting` and not being removed this way, so a stuck folder
 stays visible after a refresh or a relaunch.
+
+**What Git tracks** counts both the index and `HEAD`. `<root>` is the worktree that holds the
+folder, not the main one. Each command runs through Git Work's runner and must succeed without
+warnings:
+
+- `git -C <root> rev-parse --show-toplevel` prints `<root>`: with `core.worktree` pointing
+  elsewhere, `ls-files` prints nothing for a tracked file.
+- `git -C <root> ls-files --with-tree=HEAD -- ':(literal,icase)<path in root>'` prints nothing.
+  `--with-tree=HEAD` finds committed files that a missing index or a staged `git rm --cached` hides,
+  so a repository with no commits is refused. `icase` finds a folder whose case differs from Git's
+  index, and `literal` keeps wildcard characters in the path plain. The `:(…)` form also covers a
+  path that starts with `:`.
+- The same lists no entry at a folder between `<root>` and the folder: a submodule that lost its
+  `.git` file is walked as part of its parent, which has only the gitlink.
+- Every folder above `<root>` with a `.git`, up to `/`, passes the first two checks too, as `<root>`
+  itself: an outer repository can track files inside an inner one, such as a folder that was
+  committed before it got its own repository. A submodule's gitlink there is no match. A repository
+  above that tracks only other files, as a home folder's often does, doesn't block; one that can't
+  be asked does.
+
+Every inherited `GIT_*` variable is removed, since one can name another index or repository.
+`GIT_CEILING_DIRECTORIES` is set to the parent of the repository asked, so that a broken `.git`
+can't make a repository above it answer. `icase` folds only ASCII, so a folder whose path in the root has other
+characters is refused.
 
 ### Panel
 
@@ -209,7 +236,7 @@ stays visible after a refresh or a relaunch.
 - `SystemHealth` reports a new drop to its caller; the app target posts the notification.
 - `BuildFolders`, a new `PrinceDevToolsCore` target without AppKit: discovery, sizing, the blocking
   checks and the deletion, with the file system, process list and clock injected. It uses `GitWork`
-  for repository discovery and to run `git ls-files`.
+  for repository discovery and to run Git.
 
 ## Delivery
 
@@ -222,7 +249,7 @@ stays visible after a refresh or a relaunch.
   today), Settings, the targets list, the `MONITORS` rows, "Efficiency", and the sentence that only
   Cloud Logins and Keep Awake notifications open a view.
 - `2026-12-17-git-work-design.md`: its runner and discovery gain a second user.
-- `AGENTS.md`: the subprocess rule, for `git ls-files` on a confirmed deletion.
+- `AGENTS.md`: the subprocess rule, for Git on a confirmed deletion.
 - `README.md`: System health and the tools list.
 
 ## Testing
@@ -238,9 +265,16 @@ stays visible after a refresh or a relaunch.
   link named like a lock; a program running under `/private/tmp`; an exited process that doesn't
   block; a `.git` in any case; the first reason winning.
 - **Deletion,** in a temporary folder: a folder replaced after the scan or just before the move, a
+  folder that changes while Git is asked, a repository then reached through a link, cancellation
+  before the move, a
   tracked file inside, also in a linked worktree, under a path that starts with `:`, under a folder
-  whose case differs from the index and with `GIT_INDEX_FILE` set, a failed `rename`, a move back
-  onto a new folder, a read-only folder inside, launch clean-up of `Deleting` but not `Moving`,
+  whose case differs from the index, with `GIT_INDEX_FILE` set, committed but no longer in the
+  index, in a repository with no commits or with `core.worktree` elsewhere, below a submodule that
+  lost its `.git` file, in a partial clone missing `HEAD`'s trees, tracked by a repository above,
+  under a repository above that tracks only other files or can't be asked, a submodule's own target,
+  a failed first or second `rename`, a move back onto a new folder, a read-only folder inside, a
+  volume mounted at or in the folder being removed or on `Moving`, `Deleting` or a folder above them,
+  launch clean-up of `Deleting` but not `Moving`,
   `Deleting` or a folder above it replaced by a link, a failed removal still listed after a refresh
   and a relaunch, and nothing outside the chosen folder touched.
 - **On a real Mac:** a running `cargo build` shows Building, a running `cargo run` program shows In

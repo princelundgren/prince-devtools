@@ -423,7 +423,9 @@ Owner's requirement: no idle CPU, few idle wakeups, low RAM, no leaks.
   user-initiated focus (`2026-12-16-agent-watcher-design.md`), `GitWork` invokes `/usr/bin/git`
   directly by executable and argument list (never through a shell string, with `--no-optional-locks`
   on reads and `-c core.fsmonitor=false` on every call) only while the panel is open or on explicit
-  user-confirmed clean linked worktree removal (`2026-12-17-git-work-design.md`), and
+  user-confirmed clean linked worktree removal (`2026-12-17-git-work-design.md`), `BuildFolders`
+  runs `git rev-parse` and `git ls-files` through `GitWork`'s runner only when the user confirms
+  deleting a Cargo target folder (`2026-12-24-disk-space-design.md`), and
   `PullRequests` invokes `gh` (`gh api --hostname github.com graphql`) directly by executable and
   argument list (never through a shell string) for low-frequency background polling while active
   (2–30 min, default 5 min, 10 % tolerance, paused on sleep or when inactive/unconfigured) plus

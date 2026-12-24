@@ -249,8 +249,8 @@ single app must not become overwhelming (owner).
   `2026-12-24-disk-space-design.md`, and Pull
   Requests, `2026-12-17-pull-requests-design.md`): a click shows the panel's second view in place of the bento
   grid, under a header with Back and the tool's title. The update banner (when ready) stays, the
-  panel keeps its 520 pt width, and it opens on the main page each time (except when a Cloud Logins
-  or Keep Awake notification opens it directly on that tool's view).
+  panel keeps its 520 pt width, and it opens on the main page each time (except when a Cloud Logins,
+  Keep Awake or low-disk notification opens it directly on that tool's view).
 - **The process card** shows the count over the limit with a thin linear gauge under it (owner:
   "a meter").
 - **No permanent footer** (owner, 2026-12-08): Settings, Check for Updates, and Quit live in the

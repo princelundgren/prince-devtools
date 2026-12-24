@@ -1,5 +1,5 @@
 ---
-status: building
+status: live
 verified: 2026-12-24
 governs:
   - PrinceDevToolsCore/Sources/SystemHealth/DiskDrop.swift

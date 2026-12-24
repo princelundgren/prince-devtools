@@ -1,3 +1,4 @@
+import BuildFolders
 import CloudLogins
 import Foundation
 import KeepAwake
@@ -48,12 +49,14 @@ struct SystemNotifier: Notifying {
         await post(title: model.title, body: model.body, category: model.categoryIdentifier)
     }
 
-    /// Posts the notification for a drop to `freeBytes`, asking for permission first if macOS hasn't
-    /// been asked yet, and waiting for the answer.
-    static func postLowDisk(freeBytes: UInt64) async {
+    /// Posts the notification for a drop to `freeBytes`, naming the largest folders of `scan` if it
+    /// arrived in time. Asks for permission first if macOS hasn't been asked yet, and waits for the
+    /// answer.
+    static func postLowDisk(freeBytes: UInt64, buildFolders scan: BuildFolderScan?) async {
         await requestAuthorization()
         let content = HealthText.lowDiskNotification(freeBytes: freeBytes, locale: .current)
-        await post(title: content.title, body: content.body, category: lowDiskCategory)
+        let body = BuildFolderText.lowDiskBody(content.body, scan: scan, locale: .current)
+        await post(title: content.title, body: body, category: lowDiskCategory)
     }
 
     func postExpiryNotification(logins: [Login]) async {

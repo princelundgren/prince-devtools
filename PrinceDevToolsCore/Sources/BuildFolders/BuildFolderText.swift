@@ -76,6 +76,14 @@ public enum BuildFolderText {
         return DisplayText.sanitized(shown)
     }
 
+    /// The name of `order` in the list's switch.
+    public static func order(_ order: BuildFolderOrder) -> String {
+        switch order {
+        case .size: "Size"
+        case .lastUsed: "Last used"
+        }
+    }
+
     /// How long before `now` the folder was used, abbreviated; `.distantPast` is unknown, and a time
     /// after `now` counts as now.
     public static func lastUsed(_ date: Date, now: Date) -> String {

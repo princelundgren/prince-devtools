@@ -117,6 +117,11 @@ struct BuildFolderTextTests {
         #expect(BuildFolderText.blocker(blocker) == words)
     }
 
+    @Test("every order has its words", arguments: zip(BuildFolderOrder.allCases, ["Size", "Last used"]))
+    func orders(order: BuildFolderOrder, words: String) {
+        #expect(BuildFolderText.order(order) == words)
+    }
+
     @Test("the confirmation gives the path, the size as a ceiling, what the folder is and what is lost")
     func confirmation() {
         let rust = BuildFolderText.confirmationMessage(sampleFolder(), locale: english)

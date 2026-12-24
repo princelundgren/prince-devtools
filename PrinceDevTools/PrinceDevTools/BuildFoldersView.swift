@@ -2,12 +2,13 @@ import BuildFolders
 import PanelKit
 import SwiftUI
 
-/// The Build Folders second view: build folders largest first, each with a confirmed deletion or
-/// the reason it can't be deleted, and the deletions that didn't finish.
+/// The Build Folders second view: build folders largest or longest unused first, each with a
+/// confirmed deletion or the reason it can't be deleted, and the deletions that didn't finish.
 struct BuildFoldersView: View {
     let buildFolders: BuildFoldersMonitor
     let openGitWorkSettings: () -> Void
     @State private var pendingDeletion: BuildFolder?
+    @AppStorage("buildFolders.order") private var order: BuildFolderOrder = .size
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -101,11 +102,12 @@ struct BuildFoldersView: View {
                 .padding(.vertical, 12)
                 .frame(maxWidth: .infinity, alignment: .leading)
             } else {
+                if scan.folders.count > 1 { orderPicker }
                 ScrollView {
                     VStack(alignment: .leading, spacing: 8) {
                         ForEach(scan.unfinished, content: unfinishedRow)
                         ForEach(scan.stranded, content: strandedRow)
-                        ForEach(scan.folders, content: folderRow)
+                        ForEach(order.sorted(scan.folders), content: folderRow)
                     }
                 }
                 .frame(maxHeight: 340)
@@ -117,6 +119,18 @@ struct BuildFoldersView: View {
                 .padding(.vertical, 16)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+
+    private var orderPicker: some View {
+        Picker("Sort by", selection: $order) {
+            ForEach(BuildFolderOrder.allCases, id: \.self) { order in
+                Text(BuildFolderText.order(order)).tag(order)
+            }
+        }
+        .pickerStyle(.segmented)
+        .controlSize(.small)
+        .font(.caption)
+        .fixedSize()
     }
 
     private var gitWorkLink: some View {

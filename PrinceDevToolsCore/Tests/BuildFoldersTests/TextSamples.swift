@@ -7,7 +7,8 @@ func sampleFolder(
     path: String = "/home/me/code/api/target",
     kind: BuildFolderKind = .rust(root: "/home/me/code/api"),
     blocker: BuildFolderBlocker? = nil,
-    inode: ino_t = 1
+    inode: ino_t = 1,
+    lastUsed: Date = Date(timeIntervalSince1970: 0)
 ) -> BuildFolder {
     BuildFolder(
         identity: BuildFolderIdentity(device: 1, inode: inode),
@@ -15,7 +16,7 @@ func sampleFolder(
         name: name,
         kind: kind,
         sizeBytes: bytes,
-        lastUsed: Date(timeIntervalSince1970: 0),
+        lastUsed: lastUsed,
         blocker: blocker)
 }
 

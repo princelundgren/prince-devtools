@@ -20,7 +20,7 @@ governs:
 
 Two additions for a startup disk that coding agents fill: a **low-space notification** from System
 Health, and **Build Folders**, the eleventh tool, which lists Rust `target` and Xcode DerivedData
-folders by size and deletes one after a confirmation.
+folders with their size and last use and deletes one after a confirmation.
 
 ## Why
 
@@ -230,8 +230,11 @@ characters is refused.
 - **Row** in `MONITORS`, below Git Work: **Build Folders**, value the total size, detail the largest
   folder, or "Couldn't finish deleting" while a deletion is unfinished, or "Left in Moving, not
   deleted" while a folder is stranded there. It never raises the menu bar icon; System Health does that.
-- **View:** Back, title, **Refresh**, then rows sorted by size: project or repository name, kind,
+- **View:** Back, title, **Refresh**, then the rows: project or repository name, kind,
   worktree or folder, size, last use, and **Delete…** or the blocking reason.
+- **Sort by** Size, largest first, or Last used, longest unused first and unknown last (Prince Lundgren,
+  2026-12-24). The choice is kept. It shows with two or more folders. There is no filter, since the
+  list is short.
 - **Looking before deleting** (Prince Lundgren, 2026-12-24), since a size and a **Delete…** button
   alone aren't enough to trust: every row has a visible **…** menu, also on right-click, with Show in
   Finder, Open in Terminal (Apple's Terminal, through `NSWorkspace`, and only while the path is still

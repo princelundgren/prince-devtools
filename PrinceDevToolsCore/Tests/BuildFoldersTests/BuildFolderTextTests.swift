@@ -117,14 +117,15 @@ struct BuildFolderTextTests {
         #expect(BuildFolderText.blocker(blocker) == words)
     }
 
-    @Test("the confirmation gives the path, the size as a ceiling and what is lost")
+    @Test("the confirmation gives the path, the size as a ceiling, what the folder is and what is lost")
     func confirmation() {
         let rust = BuildFolderText.confirmationMessage(sampleFolder(), locale: english)
         let xcode = BuildFolderText.confirmationMessage(
             sampleFolder(kind: .derivedData(projectPath: nil)), locale: english)
 
-        #expect(rust == "/home/me/code/api/target\n\nDeleting frees up to 68 GB. The next build starts from scratch.")
-        #expect(xcode == rust + "\n\nIts test results and logs are deleted too.")
+        let common = "/home/me/code/api/target\n\nDeleting frees up to 68 GB. The next build starts from scratch.\n\n"
+        #expect(rust == common + "Cargo created this folder for build output. Files you put in it yourself are deleted too, but if Git tracks any of them, nothing is deleted.")
+        #expect(xcode == common + "Xcode creates this folder for build output. Its test results and logs, and files you put in it yourself, are deleted too.")
     }
 
     @Test("the empty state says where it looked")

@@ -32,6 +32,10 @@ struct BuildFoldersView: View {
                 pendingDeletion = nil
                 buildFolders.delete(folder)
             }
+            Button("Show in Finder") {
+                pendingDeletion = nil
+                buildFolders.revealInFinder(path: folder.path)
+            }
             Button("Cancel", role: .cancel) {
                 pendingDeletion = nil
             }
@@ -148,6 +152,9 @@ struct BuildFoldersView: View {
                 Text(BuildFolderText.size(folder.sizeBytes, locale: .current))
                     .font(.subheadline.weight(.semibold))
                     .fixedSize()
+                moreMenu(
+                    path: folder.path, itemID: "\(folder.id)",
+                    name: "\(BuildFolderText.name(folder)), \(BuildFolderText.location(folder, home: buildFolders.home))")
             }
             pathLine(BuildFolderText.location(folder, home: buildFolders.home))
             HStack(spacing: 8) {
@@ -218,6 +225,9 @@ struct BuildFoldersView: View {
             Text(BuildFolderText.size(leftover.sizeBytes, locale: .current))
                 .font(.subheadline.weight(.semibold))
                 .fixedSize()
+            moreMenu(
+                path: leftover.path, itemID: leftover.id,
+                name: BuildFolderText.path(leftover.path, home: buildFolders.home))
         }
     }
 
@@ -229,14 +239,39 @@ struct BuildFoldersView: View {
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .fill(.quaternary.opacity(0.45)))
             .contentShape(Rectangle())
-            .contextMenu {
-                Button("Show in Finder") {
-                    buildFolders.revealInFinder(path: path)
-                }
-                Button("Copy Path") {
-                    buildFolders.copyPath(path, itemID: itemID)
-                }
-            }
+            .contextMenu { inspectActions(path: path, itemID: itemID) }
+    }
+
+    /// Always visible, so that a folder can be looked at before it is deleted.
+    private func moreMenu(path: String, itemID: String, name: String) -> some View {
+        Menu {
+            inspectActions(path: path, itemID: itemID)
+        } label: {
+            Image(systemName: "ellipsis")
+                .foregroundStyle(.secondary)
+                .frame(width: 20, height: 16)
+                .contentShape(Rectangle())
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .pointerStyle(.link)
+        .fixedSize()
+        .accessibilityLabel("More actions for \(name)")
+        .help("More actions")
+    }
+
+    @ViewBuilder
+    private func inspectActions(path: String, itemID: String) -> some View {
+        Button("Show in Finder") {
+            buildFolders.revealInFinder(path: path)
+        }
+        Button("Open in Terminal") {
+            buildFolders.openInTerminal(path: path)
+        }
+        Button("Copy Path") {
+            buildFolders.copyPath(path, itemID: itemID)
+        }
     }
 
     private func pathLine(_ path: String) -> some View {

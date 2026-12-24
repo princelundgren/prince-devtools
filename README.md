@@ -51,8 +51,8 @@ watcher, git work, build folders and pull requests.
   unpushed or no-upstream branches, stashes, and linked worktrees, with one-click Reveal in Finder,
   copy actions, and confirmed removal of clean linked worktrees.
 - **Build folders**: lists Rust `target` folders in your Git Work folders and Xcode DerivedData
-  folders by size and last use, and deletes one after a confirmation, unless it is in use, just
-  used or can't be proven to be build output.
+  folders by size and last use, opens one in Finder or Terminal so you can look inside, and deletes
+  one after a confirmation, unless it is in use, just used or can't be proven to be build output.
 - **Pull requests**: tracks your open GitHub.com pull requests (authored, review requested, and
   assigned) via your existing `gh auth login` session in one combined GraphQL query, raises
   configurable red/yellow menu bar attention for failing CI or requested reviews/changes, and opens

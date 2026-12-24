@@ -104,14 +104,19 @@ public enum BuildFolderText {
         "Delete the \(kind(folder.kind)) build folder of “\(name(folder))”?"
     }
 
-    /// The full path, the most that can be freed and what is lost.
+    /// The full path, the most that can be freed, what the folder is and what is lost.
     public static func confirmationMessage(_ folder: BuildFolder, locale: Locale) -> String {
-        var lines = [
+        let contents = switch folder.kind {
+        case .rust:
+            "Cargo created this folder for build output. Files you put in it yourself are deleted too, but if Git tracks any of them, nothing is deleted."
+        case .derivedData:
+            "Xcode creates this folder for build output. Its test results and logs, and files you put in it yourself, are deleted too."
+        }
+        return [
             DisplayText.sanitized(folder.path),
             "Deleting frees up to \(size(folder.sizeBytes, locale: locale)). The next build starts from scratch.",
-        ]
-        if case .derivedData = folder.kind { lines.append("Its test results and logs are deleted too.") }
-        return lines.joined(separator: "\n\n")
+            contents,
+        ].joined(separator: "\n\n")
     }
 
     /// Why `folder` wasn't deleted.

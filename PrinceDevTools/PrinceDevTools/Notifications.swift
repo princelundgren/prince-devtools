@@ -1,21 +1,24 @@
 import CloudLogins
 import Foundation
 import KeepAwake
+import SystemHealth
 import UserNotifications
 
-/// Posts Cloud Logins and Keep Awake notifications and registers their shared notification
-/// categories. Each Cloud Logins notification carries the ids of its logins so notification
-/// actions act on them.
+/// Posts Cloud Logins, Keep Awake and low-disk-space notifications and registers their
+/// notification categories. Each Cloud Logins notification carries the ids of its logins so
+/// notification actions act on them.
 struct SystemNotifier: Notifying {
     /// The `userInfo` key holding the notification's login ids, as strings.
     static let loginIDsKey = "loginIDs"
+    /// The category of the low-disk-space notification, which has no actions.
+    static let lowDiskCategory = "SYSTEM_HEALTH_LOW_DISK"
     private static let expiringCategory = "CLOUD_LOGINS_EXPIRING"
     private static let customDoneCategory = "CLOUD_LOGINS_CUSTOM_DONE"
     private static let approvalNeededCategory = "CLOUD_LOGINS_APPROVAL_NEEDED"
     private static let saveFailedCategory = "CLOUD_LOGINS_SAVE_FAILED"
 
-    /// Registers every category Cloud Logins and Keep Awake post, with **Log In**, **Done**,
-    /// **Turn On**, and **Turn Off** actions. Approval notifications carry no **Run It** action so
+    /// Registers every category the app posts, with **Log In**, **Done**, **Turn On**, and
+    /// **Turn Off** actions. Approval notifications carry no **Run It** action so
     /// clicking the body opens the Logins view beside the escaped command.
     static func registerCategories() {
         let logIn = UNNotificationAction(identifier: NotificationActionID.logIn, title: "Log In", options: [])
@@ -27,6 +30,7 @@ struct SystemNotifier: Notifying {
             UNNotificationCategory(identifier: customDoneCategory, actions: [done], intentIdentifiers: []),
             UNNotificationCategory(identifier: approvalNeededCategory, actions: [], intentIdentifiers: []),
             UNNotificationCategory(identifier: saveFailedCategory, actions: [], intentIdentifiers: []),
+            UNNotificationCategory(identifier: lowDiskCategory, actions: [], intentIdentifiers: []),
             UNNotificationCategory(identifier: KeepAwakeNotificationID.scheduleOnCategory, actions: [turnOn], intentIdentifiers: []),
             UNNotificationCategory(identifier: KeepAwakeNotificationID.scheduleOffCategory, actions: [turnOff], intentIdentifiers: []),
             UNNotificationCategory(identifier: KeepAwakeNotificationID.infoCategory, actions: [], intentIdentifiers: []),
@@ -34,7 +38,7 @@ struct SystemNotifier: Notifying {
     }
 
     /// Asks for permission to show alerts and play sounds. Only called once at least one login is
-    /// tracked or Keep Awake needs to notify.
+    /// tracked, Keep Awake needs to notify or disk space drops low.
     static func requestAuthorization() async {
         _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
     }
@@ -42,6 +46,14 @@ struct SystemNotifier: Notifying {
     static func postKeepAwakeNotice(_ notice: Notice) async {
         let model = KeepAwakeText.notificationContent(for: notice)
         await post(title: model.title, body: model.body, category: model.categoryIdentifier)
+    }
+
+    /// Posts the notification for a drop to `freeBytes`, asking for permission first if macOS hasn't
+    /// been asked yet, and waiting for the answer.
+    static func postLowDisk(freeBytes: UInt64) async {
+        await requestAuthorization()
+        let content = HealthText.lowDiskNotification(freeBytes: freeBytes, locale: .current)
+        await post(title: content.title, body: content.body, category: lowDiskCategory)
     }
 
     func postExpiryNotification(logins: [Login]) async {

@@ -9,7 +9,7 @@ Everything in this repository is public: code, docs, commit messages, issues and
 - **Privacy is a product feature.** No telemetry, analytics, crash reporting or SDK that collects
   any of them. The app carries only `com.apple.security.automation.apple-events` (for Cloud
   Logins' custom Terminal commands).
-- **Subprocesses only in `CloudLogins`, `KeepAwakeHelper`, `SessionRestore` (restore only), `AgentWatcher` (focus only), `GitWork` (panel-open scans and confirmed worktree removal only), and `PullRequests` (active background/panel-open/manual `gh` polling only).** System Health, LocalServers,
+- **Subprocesses only in `CloudLogins`, `KeepAwakeHelper`, `SessionRestore` (restore only), `AgentWatcher` (focus only), `GitWork` (panel-open scans and confirmed worktree removal only), `BuildFolders` (confirmed deletion only), and `PullRequests` (active background/panel-open/manual `gh` polling only).** System Health, LocalServers,
   Containers, AIUsage, SessionRestore's discovery/snapshotting, and AgentWatcher's discovery/watching read the kernel through its APIs, container runtimes through their Docker
   Engine API sockets, and AI quota endpoints over `URLSession` (with read-only credential/SQLite
   reads and `libproc` loopback discovery), and open other apps only through `NSWorkspace`. `CloudLogins` runs the cloud CLIs
@@ -27,7 +27,9 @@ Everything in this repository is public: code, docs, commit messages, issues and
   explicit user-initiated focus. `GitWork` invokes `/usr/bin/git`
   directly by executable and argument list (never through a shell string, with `--no-optional-locks`
   on reads and `-c core.fsmonitor=false` on every call) only while the panel is open or on explicit
-  user-confirmed clean linked worktree removal. `PullRequests` invokes `gh` (`gh api --hostname
+  user-confirmed clean linked worktree removal. `BuildFolders` runs `git rev-parse` and `git ls-files` through
+  `GitWork`'s runner, with every inherited `GIT_*` variable removed, only when the user confirms
+  deleting a Cargo target folder. `PullRequests` invokes `gh` (`gh api --hostname
   github.com graphql`) directly by executable and argument list (never through a shell string) for
   periodic background polling while active (paused on sleep or when inactive/unconfigured) plus
   debounced panel-open and manual refreshes.

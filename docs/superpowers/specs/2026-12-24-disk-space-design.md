@@ -11,6 +11,7 @@ governs:
   - PrinceDevTools/PrinceDevTools/CloudLoginsMonitor.swift
   - PrinceDevTools/PrinceDevTools/Notifications.swift
   - PrinceDevTools/PrinceDevTools/SystemHealthSettingsPane.swift
+  - PrinceDevToolsCore/Sources/BuildFolders/**
 ---
 
 # PrinceDevTools: Disk Space design
@@ -114,7 +115,8 @@ container, since deleting elsewhere frees nothing there. Symbolic links are neve
 - **Xcode:** a direct child of `~/Library/Developer/Xcode/DerivedData` named `<project>-` and 28
   lowercase letters, Xcode's own form. This leaves out the shared caches (`ModuleCache.noindex` and
   others) and folders a script chose by name. The project's path comes from `WorkspacePath` in the
-  folder's `info.plist`; the file can be missing, and the row then says "Project unknown".
+  folder's `info.plist`; the file can be missing, and the row then says "Project unknown". Nothing is
+  listed when a folder from the home folder down to `DerivedData` is on another volume.
 
 With no Git Work folders configured, only DerivedData is listed, and the view links to Git Work's
 settings.
@@ -156,9 +158,10 @@ A row shows the first reason that holds, in this order, in place of its **Delete
   writes files even if no lock is recognised.
 - **One hour, not a day:** the folder that fills a disk is usually one from today, so a longer rule
   would block the deletion that matters most.
-- **"Couldn't check"** means the process list, a lock file or part of the folder can't be read. One
-  process without a path doesn't: it has exited (`ESRCH`) or its executable is already
-  gone (`ENOENT`). Any other error for one of the user's processes blocks.
+- **"Couldn't check"** means the process list, a lock file or part of the folder can't be read, or
+  that another volume is mounted inside it. One process without a path doesn't: it has exited
+  (`ESRCH`) or its executable is already gone (`ENOENT`). Any other error for one of the user's
+  processes blocks.
 
 ### Deleting
 
@@ -173,7 +176,8 @@ A row shows the first reason that holds, in this order, in place of its **Delete
    the folder, not the main one. The Cargo locks taken here are held until step 3 is done.
 3. **Move** it with one `rename` into `~/Library/Caches/<bundle id>/Moving/<uuid>`, then compare
    device and inode again. Every folder from the home folder down to `Moving` and `Deleting` must be
-   a real folder, not a link. The right folder goes on to `Deleting/<uuid>`. Any other is moved back
+   a real folder on the home folder's volume, not a link, since a volume mounted there holds files no
+   deletion put there. The right folder goes on to `Deleting/<uuid>`. Any other is moved back
    with `renamex_np` and `RENAME_EXCL`, since a plain `rename` replaces an empty folder; if the path
    is taken by then, it stays in `Moving`. Either way the view shows an error. A build that starts
    now makes a fresh folder instead of racing the deletion.
@@ -182,7 +186,7 @@ A row shows the first reason that holds, in this order, in place of its **Delete
    doesn't stop this.
 
 **At launch,** what a quit or crash left in `Deleting` is removed, since the user confirmed it and
-step 3 checked it: only direct children with a UUID name, and only after step 3's check for links.
+step 3 checked it: only direct children with a UUID name, and only after step 3's check of the folders.
 Anything left in `Moving` is never deleted; the view shows its path.
 
 The Trash is not used: it frees no space until it is emptied. An error before the move leaves the
@@ -227,12 +231,12 @@ stays visible after a refresh or a relaunch.
   margin; one after recovery and a new drop; one at launch when already low; none after a failed
   reading in the middle of a drop; one without names when the scan is late.
 - **Listing:** no tag, a wrong signature, a tag cargo didn't write, a symbolic link in place of the
-  folder or the tag, another volume, a clean repository, a linked worktree, a DerivedData shared
+  folder or the tag, another volume, also mounted above `DerivedData`, a clean repository, a linked worktree, a DerivedData shared
   cache, a fixed-name folder, a missing `info.plist`; a worktree found twice, one with a relative
   path and one that is gone.
 - **Blocks:** each reason, and each check failing; a lock under a `--target` folder; a named pipe or
   link named like a lock; a program running under `/private/tmp`; an exited process that doesn't
-  block; the first reason winning.
+  block; a `.git` in any case; the first reason winning.
 - **Deletion,** in a temporary folder: a folder replaced after the scan or just before the move, a
   tracked file inside, also in a linked worktree, under a path that starts with `:`, under a folder
   whose case differs from the index and with `GIT_INDEX_FILE` set, a failed `rename`, a move back

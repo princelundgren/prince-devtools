@@ -122,7 +122,9 @@ single app must not become overwhelming (owner).
   AppKit; its own design is `2026-12-17-git-work-design.md`), `PullRequests` (GitHub.com open pull
   request tracking via `gh api --hostname github.com graphql`, deduplication, urgency sorting,
   menu bar attention messages, and scheduling/backoff engine, no AppKit; its own design is
-  `2026-12-17-pull-requests-design.md`), plus the internal `TextSanitizing` target (`DisplayText`,
+  `2026-12-17-pull-requests-design.md`), `BuildFolders` (Rust `target` and Xcode DerivedData
+  folders by size, and a confirmed, guarded deletion, no AppKit; its design is
+  `2026-12-24-disk-space-design.md`), plus the internal `TextSanitizing` target (`DisplayText`,
   shared by `Containers`, `LocalServers`, and `SystemHealth` without adding cross-tool dependencies).
   Tests per tool target (`DisplayText` is covered in `ContainersTests`, `LocalServersTests`, and
   `SystemHealthTests`).

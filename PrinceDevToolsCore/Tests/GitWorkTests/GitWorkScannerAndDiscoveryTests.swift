@@ -344,6 +344,17 @@ struct GitWorkScannerAndDiscoveryTests {
         #expect(scan2.repositories[0].linkedWorktrees.isEmpty)
     }
 
+    @Test("LiveGitCommandRunner starts from the given environment and still sets its own two variables")
+    func runnerEnvironment() async throws {
+        let runner = LiveGitCommandRunner(
+            executablePath: "/usr/bin/env",
+            inheritedEnvironment: ["KEPT": "yes", "LC_ALL": "sv_SE.UTF-8"])
+
+        let result = try await runner.run(arguments: [], timeout: .seconds(5))
+
+        #expect(Set(result.stdout.split(separator: "\n")) == ["KEPT=yes", "LC_ALL=C", "GIT_TERMINAL_PROMPT=0"])
+    }
+
     @Test("LiveGitCommandRunner drains >64 KB stdout without deadlocking")
     func runnerDrainsLargeStdout() async throws {
         // /usr/bin/head -c 131072 /dev/zero outputs 128 KB directly without a shell.

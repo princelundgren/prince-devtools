@@ -34,9 +34,16 @@ public struct LiveGitCommandRunner: GitCommandExecuting {
     private static let sigkillGracePeriod: Duration = .seconds(1)
 
     public let executablePath: String
+    private let inheritedEnvironment: [String: String]
 
-    public init(executablePath: String = gitExecutablePath) {
+    /// `inheritedEnvironment` is what each child starts from; `GIT_TERMINAL_PROMPT` and `LC_ALL` are
+    /// always set on top of it.
+    public init(
+        executablePath: String = gitExecutablePath,
+        inheritedEnvironment: [String: String] = ProcessInfo.processInfo.environment
+    ) {
         self.executablePath = executablePath
+        self.inheritedEnvironment = inheritedEnvironment
     }
 
     public func run(arguments: [String], timeout: Duration) async throws -> GitCommandResult {
@@ -46,7 +53,7 @@ public struct LiveGitCommandRunner: GitCommandExecuting {
         process.executableURL = URL(fileURLWithPath: executablePath)
         process.arguments = arguments
 
-        var env = ProcessInfo.processInfo.environment
+        var env = inheritedEnvironment
         env["GIT_TERMINAL_PROMPT"] = "0"
         env["LC_ALL"] = "C"
         process.environment = env

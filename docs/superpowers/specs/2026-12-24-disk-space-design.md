@@ -182,8 +182,9 @@ A row shows the first reason that holds, in this order, in place of its **Delete
    is taken by then, it stays in `Moving`. Either way the view shows an error. A build that starts
    now makes a fresh folder instead of racing the deletion.
 4. **Remove** it from `Deleting` in the background, without following links, and making read-only
-   folders inside it writable first, since `FileManager.removeItem` fails on them. Closing the panel
-   doesn't stop this.
+   folders inside it writable first, since `FileManager.removeItem` fails on them. Only the volume
+   `Deleting` is on is entered, so a volume mounted at or in the folder keeps its files. Closing the
+   panel doesn't stop this.
 
 **At launch,** what a quit or crash left in `Deleting` is removed, since the user confirmed it and
 step 3 checked it: only direct children with a UUID name, and only after step 3's check of the folders.
@@ -265,9 +266,10 @@ characters is refused.
   tracked file inside, also in a linked worktree, under a path that starts with `:`, under a folder
   whose case differs from the index, with `GIT_INDEX_FILE` set, committed but no longer in the
   index, in a repository with no commits or with `core.worktree` elsewhere, below a submodule that
-  lost its `.git` file, in a partial clone missing `HEAD`'s trees, tracked by a repository above, under a repository
-  above that tracks only other files or can't be asked, a submodule's own target, a failed `rename`, a move back
-  onto a new folder, a read-only folder inside, launch clean-up of `Deleting` but not `Moving`,
+  lost its `.git` file, in a partial clone missing `HEAD`'s trees, tracked by a repository above,
+  under a repository above that tracks only other files or can't be asked, a submodule's own target,
+  a failed `rename`, a move back onto a new folder, a read-only folder inside, a volume mounted at or
+  in the folder being removed, launch clean-up of `Deleting` but not `Moving`,
   `Deleting` or a folder above it replaced by a link, a failed removal still listed after a refresh
   and a relaunch, and nothing outside the chosen folder touched.
 - **On a real Mac:** a running `cargo build` shows Building, a running `cargo run` program shows In

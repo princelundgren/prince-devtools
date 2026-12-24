@@ -3,6 +3,7 @@ import BuildFolders
 import Foundation
 import GitWork
 import Observation
+import os
 
 /// AppKit/Observation bridge for the Build Folders tool: runs the launch clean-up, scans when the
 /// panel or a notification asks, and deletes folders the user confirmed. A removal is never
@@ -10,6 +11,8 @@ import Observation
 @MainActor
 @Observable
 final class BuildFoldersMonitor {
+    private nonisolated static let logger = Logger(subsystem: "com.princelundgren.princedevtools", category: "BuildFolders")
+
     let scans: BuildFolderScans
     /// As the listed paths give it.
     let home: String
@@ -119,6 +122,29 @@ final class BuildFoldersMonitor {
 
     func revealInFinder(path: String) {
         NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+    }
+
+    /// Opens a new Terminal window in the folder at `path`; a failure is only logged. Terminal would
+    /// run a file, so a path that is no longer a folder isn't opened.
+    func openInTerminal(path: String) {
+        let folder = URL(fileURLWithPath: path)
+        guard (try? folder.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true else {
+            Self.logger.error("Not opening Terminal: \(path, privacy: .private) is no longer a folder")
+            return
+        }
+        let terminalID = TerminalOpener.terminalBundleID
+        guard let terminal = NSWorkspace.shared.urlForApplication(withBundleIdentifier: terminalID) else {
+            Self.logger.error("No app found for \(terminalID, privacy: .public)")
+            return
+        }
+        NSWorkspace.shared.open(
+            [folder], withApplicationAt: terminal,
+            configuration: NSWorkspace.OpenConfiguration()
+        ) { _, error in
+            if let error {
+                Self.logger.error("Opening Terminal failed: \(error.localizedDescription, privacy: .public)")
+            }
+        }
     }
 
     func copyPath(_ path: String, itemID: String) {

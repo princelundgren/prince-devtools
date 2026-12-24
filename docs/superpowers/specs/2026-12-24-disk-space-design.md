@@ -20,7 +20,7 @@ governs:
 
 Two additions for a startup disk that coding agents fill: a **low-space notification** from System
 Health, and **Build Folders**, the eleventh tool, which lists Rust `target` and Xcode DerivedData
-folders by size and deletes one after a confirmation.
+folders with their size and last use and deletes one after a confirmation.
 
 ## Why
 
@@ -167,8 +167,10 @@ A row shows the first reason that holds, in this order, in place of its **Delete
 
 ### Deleting
 
-1. **Confirm**, in the panel: the full path, "up to" the size, and that the next build starts from
-   scratch. For DerivedData, also that its test results and logs go.
+1. **Confirm**, in the panel: the full path, "up to" the size, that the next build starts from
+   scratch, which tool made the folder, and that files the user put in it go too. For Rust, also that
+   nothing is deleted if Git tracks one of them; for DerivedData, that its test results and logs go.
+   **Show in Finder** there closes the question without deleting.
 2. **Check again.** For Rust, Git is asked first and neither the folder's own repository nor one
    above it may track anything there, as below, so that nothing slow sits between the next checks and
    the move. Git never fetches: in a partial clone it would download missing trees, running the
@@ -228,9 +230,15 @@ characters is refused.
 - **Row** in `MONITORS`, below Git Work: **Build Folders**, value the total size, detail the largest
   folder, or "Couldn't finish deleting" while a deletion is unfinished, or "Left in Moving, not
   deleted" while a folder is stranded there. It never raises the menu bar icon; System Health does that.
-- **View:** Back, title, **Refresh**, then rows sorted by size: project or repository name, kind,
-  worktree or folder, size, last use, and **Delete…** or the blocking reason. The context menu has
-  Show in Finder and Copy Path.
+- **View:** Back, title, **Refresh**, then the rows: project or repository name, kind,
+  worktree or folder, size, last use, and **Delete…** or the blocking reason.
+- **Sort by** Size, largest first, or Last used, longest unused first and unknown last (Prince Lundgren,
+  2026-12-24). The choice is kept. It shows with two or more folders. There is no filter, since the
+  list is short.
+- **Looking before deleting** (Prince Lundgren, 2026-12-24), since a size and a **Delete…** button
+  alone aren't enough to trust: every row has a visible **…** menu, also on right-click, with Show in
+  Finder, Open in Terminal (Apple's Terminal, through `NSWorkspace`, and only while the path is still
+  a folder, since Terminal would run a file) and Copy Path.
 - **Disk message:** while the disk is red, the note under the health strip names the largest folder,
   with its blocking reason if it has one, and opens the view.
 

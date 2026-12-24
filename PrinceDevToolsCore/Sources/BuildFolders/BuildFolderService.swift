@@ -59,7 +59,7 @@ public final class BuildFolderService: Sendable {
         let stranded = try leftovers(in: "Moving")
         try Task.checkCancellation()
         return BuildFolderScan(
-            folders: folders.sorted { ($1.sizeBytes, $0.path) < ($0.sizeBytes, $1.path) },
+            folders: BuildFolderOrder.size.sorted(folders),
             unfinished: unfinished,
             stranded: stranded)
     }

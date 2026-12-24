@@ -26,7 +26,7 @@ enum TerminalOpenerError: LocalizedError {
 /// Terminal executes. Nothing here blocks the main thread or a thread of Swift's concurrency pool,
 /// and once the call is cancelled Terminal is sent nothing more.
 struct TerminalOpener: TerminalOpening {
-    private static let terminalBundleID = "com.apple.Terminal"
+    static let terminalBundleID = "com.apple.Terminal"
     /// How long Terminal has to answer each event before the open fails.
     private static let replyTimeout: TimeInterval = 30
 

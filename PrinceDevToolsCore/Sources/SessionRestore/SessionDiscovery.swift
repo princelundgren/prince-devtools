@@ -35,7 +35,8 @@ public struct HerdrTerminalInfo: Equatable, Sendable {
 }
 
 public struct SessionDiscoverySource: Sendable {
-    public let ownPIDs: @Sendable () -> [pid_t]
+    /// The user's processes that could be an agent, by command name; `processName` then decides.
+    public let candidatePIDs: @Sendable () -> [pid_t]
     public let processName: @Sendable (pid_t) -> String?
     public let procArgs: @Sendable (pid_t) -> ProcArgs?
     public let processCWD: @Sendable (pid_t) -> String?
@@ -47,7 +48,7 @@ public struct SessionDiscoverySource: Sendable {
     public let readAgyTitle: @Sendable (String, URL) -> String?
 
     public init(
-        ownPIDs: @escaping @Sendable () -> [pid_t],
+        candidatePIDs: @escaping @Sendable () -> [pid_t],
         processName: @escaping @Sendable (pid_t) -> String?,
         procArgs: @escaping @Sendable (pid_t) -> ProcArgs?,
         processCWD: @escaping @Sendable (pid_t) -> String?,
@@ -58,7 +59,7 @@ public struct SessionDiscoverySource: Sendable {
         listDirectory: @escaping @Sendable (URL) -> [URL],
         readAgyTitle: @escaping @Sendable (String, URL) -> String?
     ) {
-        self.ownPIDs = ownPIDs
+        self.candidatePIDs = candidatePIDs
         self.processName = processName
         self.procArgs = procArgs
         self.processCWD = processCWD
@@ -71,7 +72,7 @@ public struct SessionDiscoverySource: Sendable {
     }
 
     public static let live = SessionDiscoverySource(
-        ownPIDs: { SystemReader.ownPIDs() ?? [] },
+        candidatePIDs: { SystemReader.ownPIDs(whereCommandName: SessionDiscoverer.couldBeAgent(commandName:)) ?? [] },
         processName: SystemReader.processName(of:),
         procArgs: ProcArgsParser.readProcArgs(pid:),
         processCWD: ProcArgsParser.readProcessCWD(pid:),
@@ -107,7 +108,7 @@ public enum SessionDiscoverer {
             .appendingPathComponent("conversation_summaries.db")
 
         var byID: [String: SavedSession] = [:]
-        let pids = source.ownPIDs()
+        let pids = source.candidatePIDs()
 
         for pid in pids {
             guard let rawName = source.processName(pid) else { continue }
@@ -248,6 +249,14 @@ public enum SessionDiscoverer {
         return nil
     }
 
+    /// Whether a process with this command name, which the kernel cuts to 16 bytes, could pass
+    /// `classifyProcessName` or be a `node` that runs Claude Code. A cut `agy.<number>.old` has lost
+    /// its suffix, so any `agy.` name passes.
+    public static func couldBeAgent(commandName: String) -> Bool {
+        let name = commandName.lowercased()
+        return name == "node" || name.hasPrefix("agy.") || classifyProcessName(name) != nil
+    }
+
     private static func isReplacedAgyBinaryName(_ name: String) -> Bool {
         guard name.hasPrefix("agy."), name.hasSuffix(".old") else { return false }
         let number = name.dropFirst("agy.".count).dropLast(".old".count)
@@ -255,6 +264,7 @@ public enum SessionDiscoverer {
     }
 
     private static func isClaudeVersionBinaryName(_ name: String) -> Bool {
+        guard name.first?.isNumber == true else { return false }
         let parts = name.split(separator: ".", omittingEmptySubsequences: false)
         guard parts.count == 3 else { return false }
         return parts.allSatisfy { !$0.isEmpty && $0.allSatisfy(\.isNumber) }
@@ -610,6 +620,7 @@ public enum SessionDiscoverer {
     }
 
     private static func extractUUIDAfterMarker(_ path: String, marker: String, suffix: String?) -> String? {
+        if let suffix, !path.hasSuffix(suffix) { return nil }
         guard let range = path.range(of: marker) else { return nil }
         var remainder = String(path[range.upperBound...])
         if let slash = remainder.firstIndex(of: "/") {

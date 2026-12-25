@@ -65,6 +65,17 @@ struct SessionRestoreTests {
         #expect(SessionDiscoverer.classifyProcessName("foo.1797000000.old") == nil)
     }
 
+    /// The kernel cuts a command name to 16 bytes, so `agy.<number>.old` arrives without its suffix.
+    @Test(arguments: ["claude", "Claude", "2.1.332", "node", "kiro-cli", "kiro-cli-chat", "agy", "agy.179792546267"])
+    func scansProcessesThatCouldBeAgents(commandName: String) {
+        #expect(SessionDiscoverer.couldBeAgent(commandName: commandName))
+    }
+
+    @Test(arguments: ["", "zsh", "agyx", "nodejs", "claude-helper", "1.2", "Finder"])
+    func skipsProcessesThatCannotBeAgents(commandName: String) {
+        #expect(!SessionDiscoverer.couldBeAgent(commandName: commandName))
+    }
+
     @Test func parsesClaudeWorktreePath() {
         let wt = SessionDiscoverer.parseClaudeWorktree(
             cwd: "/Users/dev/src/app/.claude/worktrees/fix-login")
@@ -210,7 +221,7 @@ struct SessionRestoreTests {
         ]
 
         let source = SessionDiscoverySource(
-            ownPIDs: { [101, 102, 103, 104] },
+            candidatePIDs: { [101, 102, 103, 104] },
             processName: { pid in
                 switch pid {
                 case 101: "2.1.332"
@@ -462,7 +473,7 @@ struct SessionRestoreTests {
             """.utf8),
         ]
         let source = SessionDiscoverySource(
-            ownPIDs: { [201, 202] },
+            candidatePIDs: { [201, 202] },
             processName: { _ in "kiro-cli-chat" },
             procArgs: { pid in
                 ProcArgs(argv: ["kiro-cli", "chat"], env: ["ORCA_TERMINAL_HANDLE": "o-\(pid)"])
@@ -494,7 +505,7 @@ struct SessionRestoreTests {
             """.utf8),
         ]
         let source = SessionDiscoverySource(
-            ownPIDs: { [301, 302] },
+            candidatePIDs: { [301, 302] },
             processName: { _ in "node" },
             procArgs: { pid in
                 if pid == 301 {

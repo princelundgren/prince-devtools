@@ -208,7 +208,7 @@ struct SessionDiscoveryTests {
         }
         let capturedEnv = env
         return SessionDiscoverySource(
-            ownPIDs: { [401] },
+            candidatePIDs: { [401] },
             processName: { pid in pid == 401 ? "claude" : nil },
             procArgs: { pid in
                 pid == 401 ? ProcArgs(argv: ["claude"], env: capturedEnv) : nil

@@ -133,6 +133,26 @@ public enum SystemReader {
         return pids.prefix(Int(bytes) / MemoryLayout<pid_t>.stride).filter { $0 != 0 }
     }
 
+    /// The pids of this user's processes whose command name `matches`, or `nil` when the process
+    /// table can't be read. The command name is the executable's name when the process started, cut
+    /// to 16 bytes. One table read covers them all, where ``processName(of:)`` takes a call per process.
+    public static func ownPIDs(whereCommandName matches: (String) -> Bool) -> [pid_t]? {
+        var mib = [CTL_KERN, KERN_PROC, KERN_PROC_RUID, Int32(bitPattern: getuid())]
+        let stride = MemoryLayout<kinfo_proc>.stride
+        var wanted = 0
+        guard Darwin.sysctl(&mib, UInt32(mib.count), nil, &wanted, nil, 0) == 0 else { return nil }
+
+        var processes = [kinfo_proc](repeating: kinfo_proc(), count: wanted / stride * 6 / 5 + 1)
+        var bytes = processes.count * stride
+        guard Darwin.sysctl(&mib, UInt32(mib.count), &processes, &bytes, nil, 0) == 0 else { return nil }
+        return processes.prefix(bytes / stride).compactMap { process in
+            let name = withUnsafeBytes(of: process.kp_proc.p_comm) { bytes in
+                String(decoding: bytes.prefix { $0 != 0 }, as: UTF8.self)
+            }
+            return matches(name) ? process.kp_proc.p_pid : nil
+        }
+    }
+
     private static func readUsage(of pid: pid_t) -> Result<ProcessUsage, Errno> {
         rusage(of: pid).flatMap { info in
             name(of: pid).map { name in

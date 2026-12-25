@@ -48,6 +48,15 @@ final class SystemReaderTests: XCTestCase {
         XCTAssertGreaterThan(found.footprintBytes, 0)
     }
 
+    func testLiveCommandNamesSelectOnlyMatchingProcesses() throws {
+        let name = try XCTUnwrap(SystemReader.processName(of: getpid()))
+        let commandName = String(name.prefix(16))
+        let matching = try XCTUnwrap(SystemReader.ownPIDs { $0 == commandName })
+        XCTAssertTrue(matching.contains(getpid()))
+        XCTAssertTrue(matching.allSatisfy { SystemReader.processName(of: $0)?.hasPrefix(commandName) ?? true })
+        XCTAssertEqual(SystemReader.ownPIDs { _ in false }, [])
+    }
+
     func testLiveCPUTimesAndNameMatchTheFullScan() throws {
         let before = try XCTUnwrap(SystemReader.processUsages().first { $0.pid == getpid() })
         let cpuTime = try XCTUnwrap(SystemReader.processCPUTimes()[getpid()])

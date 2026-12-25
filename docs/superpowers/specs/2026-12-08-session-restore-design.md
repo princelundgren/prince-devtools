@@ -19,8 +19,8 @@ into their own tabs after a restart with one click.
 - **Three agent CLIs:** Claude Code (`claude`), Kiro CLI (`kiro-cli`), and Antigravity (`agy`).
 - **Two terminals at launch:** Orca (`orca` CLI) and Herdr.app (`hc` / `herdr-app` CLI).
 - **Zero subprocesses during discovery and snapshotting:** all background scans use only `libproc`,
-  `KERN_PROCARGS2`, and read-only local file/SQLite reads, keeping idle CPU and wakeups inside the
-  app's budget.
+  `sysctl` (`KERN_PROC_RUID`, `KERN_PROCARGS2`), and read-only local file/SQLite reads, keeping idle
+  CPU and wakeups inside the app's budget.
 - **Never clobber a saved snapshot after reboot:** automatic snapshots preserve the last non-empty
   capture when zero live sessions are running, and after a reboot (`kern.bootsessionuuid`) merge
   live sessions into the saved snapshot until every prior-boot session has been seen live or the
@@ -43,9 +43,11 @@ into their own tabs after a restart with one click.
 
 ## Discovery (zero subprocesses)
 
-Each snapshot scans the current user's processes via `proc_listpids(PROC_RUID_ONLY, getuid())`,
-reads each candidate's executable path (`proc_pidpath`), working directory (`PROC_PIDVNODEPATHINFO`),
-parent PID (`PROC_PIDTBSDINFO`), and argv + environment (`KERN_PROCARGS2`).
+Each snapshot reads the current user's processes and their command names in one
+read of the process table (`sysctl(KERN_PROC_RUID)`) and keeps those whose name could be an agent's, since looking up every
+process's path took about 40 % of a scan's CPU time. For each candidate it reads the executable path
+(`proc_pidpath`), working directory (`PROC_PIDVNODEPATHINFO`), parent PID (`PROC_PIDTBSDINFO`), and
+argv + environment (`KERN_PROCARGS2`).
 
 ### Terminal attribution
 
@@ -163,6 +165,7 @@ the process `PATH`, rejecting directories.
 - Unit tests in `SessionRestoreTests`:
   - `KERN_PROCARGS2` argv and environment parsing (`ORCA_TERMINAL_HANDLE`, `HC_TERMINAL_ID`,
     `CLAUDE_CONFIG_DIR`, `--resume-id`, `--conversation`, `--trust-all-tools`).
+  - Which command names could be an agent, including one the kernel cut short.
   - Claude session JSON parsing and `.claude/worktrees/<name>` detection.
   - Kiro lease file matching (pid + parentPid), argv fallback, and `session.json` title reading.
   - Antigravity `presence/<uuid>.lock` path parsing and `conversation_summaries.db` SQLite title

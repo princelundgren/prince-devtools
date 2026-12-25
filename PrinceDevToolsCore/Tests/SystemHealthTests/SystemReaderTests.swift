@@ -60,7 +60,9 @@ final class SystemReaderTests: XCTestCase {
     func testLiveCPUTimesAndNameMatchTheFullScan() throws {
         let before = try XCTUnwrap(SystemReader.processUsages().first { $0.pid == getpid() })
         let cpuTime = try XCTUnwrap(SystemReader.processCPUTimes()[getpid()])
+        let after = try XCTUnwrap(SystemReader.processUsages().first { $0.pid == getpid() })
         XCTAssertGreaterThanOrEqual(cpuTime, before.cpuTime)
+        XCTAssertLessThanOrEqual(cpuTime, after.cpuTime)
         XCTAssertEqual(SystemReader.processName(of: getpid()), before.name)
     }
 }

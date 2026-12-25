@@ -270,7 +270,7 @@ single app must not become overwhelming (owner).
 | Card | Reading | Source | Red when (default) |
 |---|---|---|---|
 | Memory | Apple's memory pressure; swap used as the second line | `kern.memorystatus_vm_pressure_level`, read when an event below arrives and on the 60 s tick; `DispatchSource.makeMemoryPressureSource` as the trigger; swap from `sysctlbyname("vm.swapusage")` → `xsw_usage.xsu_used` (bytes) | pressure is critical (owner: fine unless at max) |
-| CPU | average CPU % over the window, all cores; and each of the user's processes as a share of one core | cumulative ticks from `host_statistics(HOST_CPU_LOAD_INFO)`; each process's `ri_user_time + ri_system_time` from `proc_pid_rusage` | average over 1 min above 80 %, or one of the user's processes above 90 % of a core in every minute of the window |
+| CPU | average CPU % over the window, all cores; and each of the user's processes as a share of one core | cumulative ticks from `host_statistics(HOST_CPU_LOAD_INFO)`; each process's `pti_total_user + pti_total_system` from `PROC_PIDTASKINFO` | average over 1 min above 80 %, or one of the user's processes above 90 % of a core in every minute of the window |
 | Disk | real free space on the startup volume | `statfs("/")`: `f_bavail × f_bsize` | below 30 GB (owner: red when close to 30 GB) |
 | Processes | the user's processes against the per-user limit | `proc_listpids(PROC_RUID_ONLY, getuid())`; limit the smaller of the `getrlimit(RLIMIT_NPROC)` soft limit and `kern.maxprocperuid`, a soft limit of 0 or unlimited deferring to the latter | above 80 % of the limit |
 
@@ -327,7 +327,7 @@ single app must not become overwhelming (owner).
     the scan and drops what is kept. An idle Mac never scans. A raised threshold raises the gate
     too, so the minutes it drops are gone if the threshold is lowered again.
   - **The user's processes only,** as `proc_listpids(PROC_RUID_ONLY, getuid())`, since
-    `proc_pid_rusage` can't read root's. The scan reads only CPU time; a name is read with
+    `PROC_PIDTASKINFO` can't read root's. The scan reads only CPU time; a name is read with
     `proc_pidpath` only for a process that is red. CPU time is in Mach absolute units, converted
     with `mach_timebase_info` as for the culprit. A scan no later than the last one recorded is
     ignored, so a scan delayed past the next tick can't count a minute twice. Kept: each pid's CPU
@@ -439,9 +439,9 @@ Owner's requirement: no idle CPU, few idle wakeups, low RAM, no leaks.
   busy enough for a process to be at its clearing share; see "One busy process") and
   `SessionRestore`'s low-frequency background snapshot timer (1–30 min, default 5 min, 10 %
   tolerance, paused on sleep, disabled when auto-snapshot is off). A scan of the
-  user's 890 processes' CPU time measured 0.8 to 1.0 ms of CPU on a 12-core Mac, 2026-11-26, about
-  0.017 ms/s at one a minute; reading every path as well took 2.3 to 3.8 ms, which would break the
-  CPU budget below on a busy Mac.
+  user's 820 processes' CPU time, at the background priority it runs at, measured about 4 ms of CPU
+  on a 12-core Mac, 2026-12-25, about 0.07 ms/s at one a minute; reading every path as well would
+  add about 9 ms.
 - **Low priority** (owner, 2026-11-26): every process scan, the busy-process one and the
   culprit's, runs as a `.background` priority task, so the system schedules it behind other apps'
   work and lowers its CPU and I/O priority. The result is applied when it arrives; nothing in the
@@ -459,7 +459,7 @@ Measured by the maintainer at the keyboard, since `powermetrics` needs root:
 | Measure | Budget |
 |---|---|
 | CPU, panel never opened | under 0.05 ms/s |
-| CPU, panel never opened, one `yes > /dev/null` running throughout | under 0.05 ms/s |
+| CPU, panel never opened, one `yes > /dev/null` running throughout | under 0.15 ms/s (Prince, 2026-12-25), since the busy-process scan alone takes about 0.07 |
 | CPU, panel never opened, timed Cloud Logins tracked (no check due) | under 0.05 ms/s |
 | Interrupt wakeups (`powermetrics` Intr), panel never opened | about 1 a minute (prince-clockin: 0.4) |
 | Interrupt wakeups (`powermetrics` Intr), panel never opened, timed Cloud Logins tracked | about 1 a minute |

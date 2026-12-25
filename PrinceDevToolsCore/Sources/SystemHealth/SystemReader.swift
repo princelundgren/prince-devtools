@@ -79,12 +79,15 @@ public enum SystemReader {
     }
 
     /// The cumulative CPU time of every readable process of this user, in Mach time units, by pid;
-    /// empty when the process list cannot be read. Reads one `proc_pid_rusage` per process and no
-    /// paths.
+    /// empty when the process list cannot be read. Reads one `PROC_PIDTASKINFO` per process, which
+    /// takes about half the CPU time of `proc_pid_rusage`, and no paths.
     public static func processCPUTimes() -> [pid_t: UInt64] {
         var cpuTimes: [pid_t: UInt64] = [:]
         for pid in ownPIDs() ?? [] {
-            if case .success(let info) = rusage(of: pid) { cpuTimes[pid] = info.cpuTime }
+            var info = proc_taskinfo()
+            let size = Int32(MemoryLayout<proc_taskinfo>.size)
+            guard proc_pidinfo(pid, PROC_PIDTASKINFO, 0, &info, size) == size else { continue }
+            cpuTimes[pid] = info.pti_total_user &+ info.pti_total_system
         }
         return cpuTimes
     }

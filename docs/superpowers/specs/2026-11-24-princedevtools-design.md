@@ -7,7 +7,7 @@ governs:
   - .github/workflows/release.yml
   - .github/workflows/ci.yml
   - .github/workflows/codeql.yml
-  - .github/workflows/gemini-code-review.yml
+  - .github/workflows/ai-review.yml
   - .github/dependabot.yml
 ---
 
@@ -136,9 +136,9 @@ single app must not become overwhelming (owner).
   its job. The release's macOS archive/sign/notarize job also runs in the pool (owner, 2026-12-17,
   since GitHub's hosted `xcode-27` pool repeatedly failed to acquire runners); its S3 upload and
   GitHub release jobs run on `ubuntu-24.04`, and CodeQL stays on GitHub-hosted runners.
-- The Gemini review workflow (`.github/workflows/gemini-code-review.yml`) triggers on `pull_request`
+- The AI review workflow (`.github/workflows/ai-review.yml`) triggers on `pull_request`
   (`opened`, `synchronize`, `reopened`, `ready_for_review`), never gates a merge, and calls
-  `princelundgren/prince-gemini-pr-review-workflow/.github/workflows/gemini-review.yml@v1` at its
+  `princelundgren/prince-gemini-pr-review-workflow/.github/workflows/ai-review.yml@v1` at its
   moving `v1` tag (since only that repository's maintainer can move its `v*` tags). Non-maintainer
   events (checked by the maintainer's public GitHub user id) run in a separate concurrency group and
   are skipped by the called workflow.

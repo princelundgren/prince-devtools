@@ -11,8 +11,8 @@ public enum MenuBarAttention: Equatable, Sendable {
 
 /// What the status item shows: a different symbol, not only a colour, while any message is up.
 public struct MenuBarLabel: Equatable, Sendable {
-    /// The SF Symbol the status item draws.
-    public let symbolName: String
+    /// The SF Symbol the status item draws, or `nil` for the app's own mark.
+    public let symbolName: String?
     /// The attention tone while a message is up, or `nil` when normal.
     public let attention: MenuBarAttention?
     /// True while a message is up.
@@ -26,7 +26,7 @@ public struct MenuBarLabel: Equatable, Sendable {
 public func menuBarLabel(messages: [PanelMessage]) -> MenuBarLabel {
     guard let first = messages.first else {
         return MenuBarLabel(
-            symbolName: "gauge.with.dots.needle.33percent", attention: nil,
+            symbolName: nil, attention: nil,
             accessibilityLabel: "PrinceDevTools")
     }
     let attention: MenuBarAttention = messages.contains { $0.tone == .red } ? .red : .yellow

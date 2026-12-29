@@ -11,6 +11,11 @@ panel, in place of a menu bar app for each job.
 health, localhost servers, containers, cloud logins, keep awake, AI usage, session restore, agent
 watcher, git work, build folders and pull requests.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/panel-dark.png">
+  <img alt="The PrinceDevTools panel: Keep Awake, Logins and Sessions controls; monitors for servers, containers, AI usage, agents, git work, build folders and pull requests; and memory, CPU, disk and process cards" src="docs/images/panel-light.png" width="520">
+</picture>
+
 ## What it does
 
 - **One menu bar icon** that changes only when something needs attention.

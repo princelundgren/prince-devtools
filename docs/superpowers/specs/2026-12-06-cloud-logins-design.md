@@ -476,7 +476,7 @@ segmented tab bar switching between three sub-panes (preserving `PrinceClockIn`'
   duplicate-ID removal and dangling preset references, `TickDeadline`, `panelListHeights`,
   yellow-only vs red menu bar attention states, and
   all card / message / tile / preset / VoiceOver wording.
-- **CI / CodeQL:** verify new SwiftUI views build under both Xcode 27.2 (`build-and-test`) and
+- **CI / CodeQL:** verify new SwiftUI views build under both Xcode 27.3 (`build-and-test`) and
   Xcode 26.6 / Swift 6.2 (`.github/workflows/codeql.yml`).
 - **Manual checks on a real Mac:**
   - Run a real AWS SSO login and a multi-login preset sequentially; verify browser opens, timer

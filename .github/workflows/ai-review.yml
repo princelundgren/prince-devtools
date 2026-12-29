@@ -16,8 +16,8 @@ jobs:
   review:
     permissions:
       contents: read
-      pull-requests: write
+      pull-requests: read
       id-token: write
-    uses: princelundgren/prince-gemini-pr-review-workflow/.github/workflows/ai-review.yml@v1
+    uses: princelundgren/prince-ai-review-workflow/.github/workflows/ai-review.yml@v1
     secrets:
       CI_SECRETS_AWS_ACCOUNT: ${{ secrets.CI_SECRETS_AWS_ACCOUNT }}

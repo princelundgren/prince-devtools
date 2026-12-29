@@ -40,7 +40,7 @@ Everything in this repository is public: code, docs, commit messages, issues and
   pool (`prince-devtools-macos`); its S3 upload and GitHub release jobs run on `ubuntu-24.04`, and
   CodeQL runs on GitHub-hosted runners. Every action is pinned by full commit SHA, except
   the AI review (`.github/workflows/ai-review.yml`): it calls
-  `princelundgren/prince-gemini-pr-review-workflow/.github/workflows/ai-review.yml@v1` at its
+  `princelundgren/prince-ai-review-workflow/.github/workflows/ai-review.yml@v1` at its
   moving `v1` tag, since only that repository's maintainer can move its `v*` tags. It triggers on
   `pull_request` (`opened`, `synchronize`, `reopened`, `ready_for_review`), isolates non-maintainer
   events (checked by the maintainer's public GitHub user id) in a separate concurrency group, and

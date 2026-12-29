@@ -4,9 +4,9 @@ import Observation
 import PanelKit
 import SystemHealth
 
-/// The menu bar item: a template symbol, or a yellow/red attention symbol while any monitor has a
-/// message, updated whenever the label changes. A click toggles the panel; a right click or
-/// Control-click opens the status item's menu.
+/// The menu bar item: the app's mark as a template image, or a yellow/red attention symbol while any
+/// monitor has a message, updated whenever the label changes. A click toggles the panel; a right
+/// click or Control-click opens the status item's menu.
 @MainActor
 final class StatusItemController: NSObject {
     /// The menu bar font's 13 pt draws symbols smaller than many menu bar icons.
@@ -140,12 +140,14 @@ final class StatusItemController: NSObject {
         button.setAccessibilityLabel(label.accessibilityLabel)
     }
 
-    /// The normal symbol is a template, which the menu bar tints; the attention symbol is drawn in
+    /// The app's mark is a template, which the menu bar tints; the attention symbol is drawn in
     /// yellow (warnings only) or red (any red message), so it isn't a template. A palette colours
     /// each layer in turn so the exclamation mark stays legible against its triangle.
     private static func image(for label: MenuBarLabel) -> NSImage? {
-        let symbol = NSImage(systemSymbolName: label.symbolName, accessibilityDescription: nil)
-        guard let attention = label.attention else { return symbol }
+        guard let symbolName = label.symbolName, let attention = label.attention else {
+            return NSImage(resource: .menuBarIcon)
+        }
+        let symbol = NSImage(systemSymbolName: symbolName, accessibilityDescription: nil)
         let colors: [NSColor] = switch attention {
         case .yellow: [.black, .systemYellow]
         case .red: [.white, .systemRed]

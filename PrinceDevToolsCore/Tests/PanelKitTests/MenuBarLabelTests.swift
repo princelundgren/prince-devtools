@@ -11,6 +11,7 @@ final class MenuBarLabelTests: XCTestCase {
 
         XCTAssertFalse(label.isAttention)
         XCTAssertNil(label.attention)
+        XCTAssertNil(label.symbolName)
         XCTAssertEqual(label.accessibilityLabel, "PrinceDevTools")
     }
 
@@ -42,9 +43,9 @@ final class MenuBarLabelTests: XCTestCase {
         XCTAssertEqual(label.accessibilityLabel, "PrinceDevTools: prod expiring in 15m")
     }
 
-    func testBothSymbolsExist() {
-        for label in [menuBarLabel(messages: []), menuBarLabel(messages: [message("x")])] {
-            XCTAssertNotNil(NSImage(systemSymbolName: label.symbolName, accessibilityDescription: nil))
-        }
+    func testTheAttentionSymbolExists() throws {
+        let name = try XCTUnwrap(menuBarLabel(messages: [message("x")]).symbolName)
+
+        XCTAssertNotNil(NSImage(systemSymbolName: name, accessibilityDescription: nil))
     }
 }

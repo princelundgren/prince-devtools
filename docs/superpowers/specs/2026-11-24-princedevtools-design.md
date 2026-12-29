@@ -1,6 +1,6 @@
 ---
 status: building
-verified: 2026-12-17
+verified: 2026-12-29
 governs:
   - PrinceDevTools/**
   - PrinceDevToolsCore/**
@@ -98,6 +98,9 @@ single app must not become overwhelming (owner).
 
 - `princelundgren/prince-devtools`, public, MIT, laid out as prince-clockin:
   `PrinceDevTools/project.yml` (XcodeGen) and `PrinceDevToolsCore/` (SwiftPM).
+- The app icon's source is `docs/app-icon.svg`. Each PNG in `AppIcon.appiconset` is it rendered at
+  `px` pixels with sharp, `sharp(svg, {density: 72 * px / 1024}).resize(px, px).png()`, and
+  `menu-bar-icon.svg` repeats its lines and dot in black. A change to one updates all.
 - `PrinceDevToolsCore` targets: `SystemHealth` (readings, averaging, threshold evaluation, no
   AppKit), `PanelKit` (the tones, the card, message and footer views and the menu bar label shared
   by every tool, and the Settings text for launch at login and the version), `LocalServers` (the
@@ -170,11 +173,11 @@ single app must not become overwhelming (owner).
 
 - `NSStatusItem` with an `NSPopover` hosting SwiftUI, as prince-clockin's
   `StatusItemController.swift` and `AppDelegate.swift`, so its macOS 27 popover fixes carry over.
-- Two states: **normal** (a template SF Symbol) and **attention** (a different symbol, red while
-  any red message is active, yellow while only yellow messages are active) while `panelMessages`
-  holds any message. Messages, not metrics, define attention, so every later tool raises it the same way. The
-  symbol differs, not only the colour. The status item's accessibility label names the first
-  message. No text in the menu bar.
+- Two states: **normal** (the app's mark, three lines meeting in a dot, as a template image) and
+  **attention** (a different symbol, red while any red message is active, yellow while only yellow
+  messages are active) while `panelMessages` holds any message. Messages, not metrics, define
+  attention, so every later tool raises it the same way. The symbol differs, not only the colour.
+  The status item's accessibility label names the first message. No text in the menu bar.
 - Opening the app while it runs opens the panel, so a menu bar that hides the icon doesn't lose
   it.
 - **Right-click menu:** offers **Log In to N Due** (or **Log In** when `N == 1`, while at least
@@ -503,5 +506,5 @@ so the 60 s tick alone shows as 1.2 a minute.
 
 ## Left to the builder
 
-- The SF Symbols for each state and the card layout's exact sizes, in the Prince popover look.
+- The SF Symbol for the attention state and the card layout's exact sizes, in the Prince popover look.
 - How the culprit's percentage and size are rounded and worded.

@@ -141,7 +141,7 @@ single app must not become overwhelming (owner).
   GitHub release jobs run on `ubuntu-24.04`, and CodeQL stays on GitHub-hosted runners.
 - The AI review workflow (`.github/workflows/ai-review.yml`) triggers on `pull_request`
   (`opened`, `synchronize`, `reopened`, `ready_for_review`), never gates a merge, and calls
-  `princelundgren/prince-gemini-pr-review-workflow/.github/workflows/ai-review.yml@v1` at its
+  `princelundgren/prince-ai-review-workflow/.github/workflows/ai-review.yml@v1` at its
   moving `v1` tag (since only that repository's maintainer can move its `v*` tags). Non-maintainer
   events (checked by the maintainer's public GitHub user id) run in a separate concurrency group and
   are skipped by the called workflow.

@@ -178,7 +178,7 @@ they already run, without maintaining a separate app, sudoers drop-in, or pollin
   resume, crash recovery, update re-registration), `HelperService` (`HelperServiceTests`),
   `GuardBook`, `BootCheck`, `BootFile`, `ListenerRequirement`, `PmsetCommand`, `SerialCallQueue`,
   and `KeepAwakeText` wording.
-- **CI / CodeQL:** builds under both Xcode 27.3 (`build-and-test`) and Xcode 26.6 / Swift 6.2
+- **CI / CodeQL:** builds under both Xcode 27.3 (`build-and-test`) and Xcode 26.5 / Swift 6.3
   (`codeql.yml`).
 - **Live macOS checks (before shipping):** register and approve helper in Login Items, verify
   `SleepDisabled` toggle and closed-lid awake, `SIGTERM` and `kill -9` crash recovery restoring

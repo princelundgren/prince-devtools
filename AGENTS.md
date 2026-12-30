@@ -37,16 +37,17 @@ Everything in this repository is public: code, docs, commit messages, issues and
 - **CI runs on the maintainer's self-hosted pool `prince-devtools-macos`**, a fresh macOS VM per
   job with Xcode 27.3 selected, no secrets on CI jobs and no local network. A fork's pull request gets no
   macOS run: the pool refuses its job. No macOS job is moved back to a GitHub-hosted runner once it has left. The release's test and macOS archive/sign/notarize jobs run in the
-  pool (`prince-devtools-macos`); its S3 upload and GitHub release jobs run on `ubuntu-24.04`, and
-  CodeQL runs on GitHub-hosted runners. Every action is pinned by full commit SHA, except
+  pool (`prince-devtools-macos`); its S3 upload and GitHub release jobs run on `ubuntu-24.04`.
+  CodeQL's Swift scan runs on a second pool, `prince-devtools-codeql`, with the same protections: a fresh
+  VM per job, no local network, and a fork's job refused. Every action is pinned by full commit SHA, except
   the AI review (`.github/workflows/ai-review.yml`): it calls
   `princelundgren/prince-ai-review-workflow/.github/workflows/ai-review.yml@v1` at its
   moving `v1` tag, since only that repository's maintainer can move its `v*` tags. It triggers on
   `pull_request` (`opened`, `synchronize`, `reopened`, `ready_for_review`), isolates non-maintainer
   events (checked by the maintainer's public GitHub user id) in a separate concurrency group, and
   leaves the called workflow to skip them.
-- **CodeQL scans Swift and the workflows** (`.github/workflows/codeql.yml`). Its Swift scan runs on
-  `macos-26` with Xcode 26.6, since CodeQL can't trace a build with Xcode 27.
+- **CodeQL scans Swift and the workflows** (`.github/workflows/codeql.yml`). Its Swift scan builds with
+  Xcode 26.5, since CodeQL can't trace a build with Xcode 27.
 - **Build and test** from the repository root:
   - `swift test --package-path PrinceDevToolsCore`
   - `scripts/install-xcodegen.sh`, then in `PrinceDevTools/`:

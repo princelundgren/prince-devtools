@@ -135,8 +135,8 @@ single app must not become overwhelming (owner).
   prince-clockin. CI and the release's test job run on the maintainer's self-hosted pool
   `prince-devtools-macos`, a fresh macOS VM per job, as prince-clockin's do (owner,
   2026-11-27): GitHub's Free plan runs 5 macOS jobs at a time for an account, and jobs waited up to
-  42 minutes for one. A fork's pull request runs on GitHub's `xcode-27`, since the pool refuses
-  its job. The release's macOS archive/sign/notarize job also runs in the pool (owner, 2026-12-17,
+  42 minutes for one. A fork's pull request gets no macOS run, since the pool refuses
+  its job. No macOS job is moved back to a GitHub-hosted runner once it has left. The release's macOS archive/sign/notarize job also runs in the pool (owner, 2026-12-17,
   since GitHub's hosted `xcode-27` pool repeatedly failed to acquire runners); its S3 upload and
   GitHub release jobs run on `ubuntu-24.04`, and CodeQL stays on GitHub-hosted runners.
 - The AI review workflow (`.github/workflows/ai-review.yml`) triggers on `pull_request`

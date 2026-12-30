@@ -1,2 +1,2 @@
 self-hosted-runner:
-  labels: [prince-devtools-macos]
+  labels: [prince-devtools-macos, prince-devtools-codeql]

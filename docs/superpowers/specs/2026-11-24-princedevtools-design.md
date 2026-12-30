@@ -138,7 +138,8 @@ single app must not become overwhelming (owner).
   42 minutes for one. A fork's pull request gets no macOS run, since the pool refuses
   its job. No macOS job is moved back to a GitHub-hosted runner once it has left. The release's macOS archive/sign/notarize job also runs in the pool (owner, 2026-12-17,
   since GitHub's hosted `xcode-27` pool repeatedly failed to acquire runners); its S3 upload and
-  GitHub release jobs run on `ubuntu-24.04`, and CodeQL stays on GitHub-hosted runners.
+  GitHub release jobs run on `ubuntu-24.04`. CodeQL's Swift scan runs on the pool
+  `prince-devtools-codeql`, with Xcode 26.5, and its workflow scan on `ubuntu-24.04`.
 - The AI review workflow (`.github/workflows/ai-review.yml`) triggers on `pull_request`
   (`opened`, `synchronize`, `reopened`, `ready_for_review`), never gates a merge, and calls
   `princelundgren/prince-ai-review-workflow/.github/workflows/ai-review.yml@v1` at its

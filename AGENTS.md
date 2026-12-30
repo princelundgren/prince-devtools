@@ -35,8 +35,8 @@ Everything in this repository is public: code, docs, commit messages, issues and
   debounced panel-open and manual refreshes.
 - **Changes land through a pull request**, with signed commits.
 - **CI runs on the maintainer's self-hosted pool `prince-devtools-macos`**, a fresh macOS VM per
-  job with Xcode 27.3 selected, no secrets on CI jobs and no local network. A fork's pull request runs on
-  GitHub's `xcode-27` instead. The release's test and macOS archive/sign/notarize jobs run in the
+  job with Xcode 27.3 selected, no secrets on CI jobs and no local network. A fork's pull request gets no
+  macOS run: the pool refuses its job. No macOS job is moved back to a GitHub-hosted runner once it has left. The release's test and macOS archive/sign/notarize jobs run in the
   pool (`prince-devtools-macos`); its S3 upload and GitHub release jobs run on `ubuntu-24.04`, and
   CodeQL runs on GitHub-hosted runners. Every action is pinned by full commit SHA, except
   the AI review (`.github/workflows/ai-review.yml`): it calls

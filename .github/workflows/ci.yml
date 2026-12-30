@@ -16,8 +16,7 @@ permissions:
 
 jobs:
   build-and-test:
-    # The maintainer's pool refuses a fork's job, so a fork's pull request runs on GitHub's runner.
-    runs-on: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 'xcode-27' || 'prince-devtools-macos' }}
+    runs-on: prince-devtools-macos
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

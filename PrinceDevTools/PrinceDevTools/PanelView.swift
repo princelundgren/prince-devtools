@@ -154,7 +154,7 @@ struct PanelView: View {
             VStack(alignment: .leading, spacing: 6) {
                 PanelSectionHeader("CONTROLS")
                 VStack(spacing: 8) {
-                    KeepAwakeRowView(keepAwake: keepAwake)
+                    KeepAwakeCardView(keepAwake: keepAwake)
                     LoginsControlCard(cloudLogins: cloudLogins)
                     SessionsControlCard(sessions: sessions)
                 }

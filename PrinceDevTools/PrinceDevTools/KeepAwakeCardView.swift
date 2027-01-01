@@ -5,7 +5,7 @@ import SwiftUI
 /// Tactile control card for Keep Awake: a native macOS switch toggles On/Off directly, and the
 /// card body opens Keep Awake timers and details. Any helper registration or approval action sits
 /// inline at the bottom of the card.
-struct KeepAwakeRowView: View {
+struct KeepAwakeCardView: View {
     let keepAwake: KeepAwakeMonitor
     @Environment(\.colorScheme) private var colorScheme
     @State private var isHeaderHovered = false

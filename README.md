@@ -63,8 +63,8 @@ watcher, git work, build folders and pull requests.
   assigned) via your existing `gh auth login` session in one combined GraphQL query, raises
   configurable red/yellow menu bar attention for failing CI or requested reviews/changes, and opens
   any PR in your browser with one click.
-- **Cheap to run**: no idle CPU, about one wakeup a minute until the panel is first opened, low
-  RAM.
+- **Cheap to run**: until the panel is first opened, under 0.4 ms of CPU a second and under 15
+  wakeups a minute; low RAM.
 - **Private**: no telemetry, analytics or crash reporting.
 
 Later tools join the same panel, one at a time, each one you glance at or act on with one click.

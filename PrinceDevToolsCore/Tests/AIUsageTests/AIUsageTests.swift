@@ -732,6 +732,34 @@ struct AIUsageTests {
         #expect(AIUsageSafeIO.readRegularFile(at: tempFile, maxBytes: 32) == nil)
     }
 
+    @Test("Claude stays off until the user turns it on, on a fresh install and in a backfill")
+    func claudeIsOffByDefault() {
+        let suiteName = "AIUsageTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let store = AIUsageSettingsStore()
+
+        let fresh = store.load(from: defaults)
+        store.save(AIUsageSettings(accounts: []), to: defaults)
+        let backfilled = store.load(from: defaults)
+
+        for settings in [fresh, backfilled] {
+            #expect(settings.accounts.map(\.provider) == AIProvider.allCases)
+            let enabled = settings.accounts.filter(\.isEnabled).map(\.provider)
+            #expect(enabled == [.kiro, .antigravity])
+        }
+
+        var turnedOn = fresh
+        turnedOn.accounts = turnedOn.accounts.map { account in
+            var account = account
+            account.isEnabled = true
+            return account
+        }
+        store.save(turnedOn, to: defaults)
+        let kept = store.load(from: defaults).accounts.filter(\.isEnabled).map(\.provider)
+        #expect(kept == AIProvider.allCases)
+    }
+
     @Test("AIUsageSettingsStore round-trips and backfills missing default providers")
     func settingsStoreRoundTripAndBackfill() {
         let suiteName = "AIUsageTests.\(UUID().uuidString)"

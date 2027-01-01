@@ -44,6 +44,8 @@ struct AIUsageSettingsPane: View {
                 ForEach(aiUsage.settings.accounts) { account in
                     accountRow(account)
                 }
+                SettingsNote(
+                    "Claude is off until you turn it on. It then reads Claude Code's sign-in token and asks Anthropic for your usage, identifying itself as Claude Code. Anthropic's terms restrict other apps from using that sign-in, so turning it on is at your own risk.")
             }
 
             Section("Add Extra Account") {

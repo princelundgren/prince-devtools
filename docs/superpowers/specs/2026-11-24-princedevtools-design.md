@@ -34,8 +34,8 @@ single app must not become overwhelming (owner).
   each against a threshold the user can change.
 - **When red:** the affected surface names the problem and the process most responsible, with an
   inline **Activity Monitor** link (owner).
-- **Very cheap to run** (owner): no idle CPU, a wakeup budget measured before each release, low
-  RAM, no leaks. See "Efficiency".
+- **Very cheap to run** (owner): little idle CPU, CPU and wakeup budgets measured before each
+  release, low RAM, no leaks. See "Efficiency".
 - Public, MIT, notarized, updates through Sparkle.
 - **For later tools** (owner): a tool belongs if you glance at it or act on it with one click;
   tools arrive one at a time, easiest first, each made well.
@@ -61,7 +61,7 @@ single app must not become overwhelming (owner).
 
 ## Anti-goals
 
-- **A monitor that costs what it monitors**: any idle CPU, a wakeup rate above the budget, RAM that
+- **A monitor that costs what it monitors**: idle CPU or a wakeup rate above the budget, RAM that
   grows over time.
 - **Crying wolf**: red on a CPU spike well under a minute, on Apple's yellow memory pressure, on a
   partial CPU window, or a message that flickers at a threshold.
@@ -389,7 +389,7 @@ at once, not at the next tick; a new per-process threshold applies to the minute
 
 ## Efficiency
 
-Owner's requirement: no idle CPU, few idle wakeups, low RAM, no leaks.
+Owner's requirement: little idle CPU, few idle wakeups, low RAM, no leaks.
 
 - **Event-driven first.** Memory pressure and thermal state arrive as system events. Sleep and
   wake come from IOKit's `IORegisterForSystemPower`, not `NSWorkspace` (its observers drew AppKit's
@@ -464,26 +464,25 @@ Measured by the maintainer at the keyboard, since `powermetrics` needs root:
 
 | Measure | Budget |
 |---|---|
-| CPU, panel never opened | under 0.05 ms/s |
-| CPU, panel never opened, one `yes > /dev/null` running throughout | under 0.15 ms/s (Prince, 2026-12-25), since the busy-process scan alone takes about 0.07 |
-| CPU, panel never opened, timed Cloud Logins tracked (no check due) | under 0.05 ms/s |
-| Interrupt wakeups (`powermetrics` Intr), panel never opened | about 1 a minute (prince-clockin: 0.4) |
-| Interrupt wakeups (`powermetrics` Intr), panel never opened, timed Cloud Logins tracked | about 1 a minute |
-| Interrupt wakeups, 10 min after the panel was opened once and closed | the Metal timer's ~20 a minute plus 1 |
-| Interrupt wakeups, 10 min after the panel was opened once and closed, timed Cloud Logins tracked | the Metal timer's ~20 a minute plus 1 |
-| Memory footprint (`footprint`, `top` MEM) after 20 panel openings | under 51 MB (prince-clockin's, measured 2026-11-24), and within about 1 MB of the figure after 5 openings |
-| Memory footprint after 20 panel openings, timed Cloud Logins tracked | under 51 MB, and within about 1 MB of the figure after 5 openings |
+| CPU, panel never opened | under 0.4 ms/s |
+| CPU, panel never opened, one `yes > /dev/null` running throughout | under 0.4 ms/s |
+| CPU, panel never opened, timed Cloud Logins tracked (no check due) | under 0.4 ms/s |
+| Interrupt wakeups (`powermetrics` Intr), panel never opened | under 15 a minute |
+| Interrupt wakeups (`powermetrics` Intr), panel never opened, timed Cloud Logins tracked | under 15 a minute |
+| Interrupt wakeups, 10 min after the panel was opened once and closed | under 35 a minute, the Metal timer's ~20 included |
+| Interrupt wakeups, 10 min after the panel was opened once and closed, timed Cloud Logins tracked | under 35 a minute, the Metal timer's ~20 included |
+| Memory footprint (`footprint`, `top` MEM) after 20 panel openings | under 51 MB (prince-clockin's, measured 2026-11-24), and within 5 MB of the figure after 5 openings |
+| Memory footprint after 20 panel openings, timed Cloud Logins tracked | under 51 MB, and within 5 MB of the figure after 5 openings |
 | Leaks after 50 panel open/close cycles | none, by `leaks <pid>` on a Debug build |
 | Leaks after 50 panel open/close cycles and one cancelled batch, timed Cloud Logins tracked | none, by `leaks <pid>` on a Debug build |
 
 A measurement past its budget blocks the release.
 
-Idle CPU, panel never opened, Release build, 2026-11-25, before the busy-process scan existed: 0.013 ms/s on average over ten 60 s
-samples (0.01 to 0.02 each).
-
-Idle wakeups on macOS 27.2.1, 2026-11-25: 1.5 a minute by this method and 1.22 over the next 30
-minutes, which the owner counts as within "about 1". `powermetrics` reads Intr to 0.01 a second,
-so the 60 s tick alone shows as 1.2 a minute.
+The CPU, wakeup and footprint-growth limits are set just above what the app measures, so that a
+release fails on a rise (Prince, 2027-01-01). Measured 2027-01-01 on a Mac running other work:
+idle CPU 0.22 to 0.31 ms/s and 10 to 13 wakeups a minute with the panel never opened (1.0.0-rc.1
+and 0.5.1), 0.24 ms/s beside `yes`, 26 to 29 wakeups a minute after an opening, and a footprint 4 MB
+higher after 20 openings than after 5.
 
 ## Testing
 

@@ -1,6 +1,6 @@
 ---
 status: building
-verified: 2026-11-27
+verified: 2027-01-01
 governs:
   - PrinceDevToolsCore/Sources/Containers/**
   - PrinceDevToolsCore/Tests/ContainersTests/**
@@ -12,7 +12,7 @@ governs:
 PrinceDevTools' third tool: the containers running on the Mac, across container runtimes, with
 how much memory each uses. The app's design (`2026-11-24-princedevtools-design.md`) covers the
 shell; the localhost servers design (`2026-11-26-localhost-servers-design.md`) set the pattern of
-a card that opens a list, which this tool follows.
+a summary that opens a list, which this tool follows.
 
 ## Why
 
@@ -21,8 +21,8 @@ use. Like the servers, it is looked up, not an alarm.
 
 ## Goals
 
-- **A Containers card** in the panel's grid: how many containers run and the memory they use
-  together. A click on it shows the list.
+- **A Containers row** in the panel's Monitors list: how many containers run and the memory they
+  use together. A click on it shows the list.
 - **A row per running container:** name, image, runtime, time up and memory.
 - **Every Docker-compatible runtime the Mac runs:** OrbStack, Docker Desktop, Podman, Colima and
   Rancher Desktop, which all serve the Docker Engine API on a Unix socket.
@@ -45,7 +45,7 @@ use. Like the servers, it is looked up, not an alarm.
 
 ## Anti-goals
 
-- Starting or waking a runtime to answer the card.
+- Starting or waking a runtime to answer the row.
 - Running `docker` or `podman`: the app runs no subprocess (`AGENTS.md`).
 
 ## Approaches
@@ -98,7 +98,7 @@ At each scan the app looks for these Docker Engine API sockets, in this order:
 - **Can't read:** a socket that accepts the connection but whose reads fail (a timeout, an error
   status, a response the app can't decode) is a runtime that runs and can't be read. It is never
   left out silently, since "None running" while containers run is the one wrong answer this tool
-  must not give (see "The card").
+  must not give (see "The row").
 
 ## Reading
 
@@ -117,7 +117,7 @@ At each scan the app looks for these Docker Engine API sockets, in this order:
     design's call; a restarted container then counts from its creation).
 - **Failures:** a runtime whose reads fail midway is one the app can't read, for that scan; a
   container whose stats fail, or whose memory figure is above `Int64.max`, shows "—" for memory
-  and is not counted in the card's total.
+  and is not counted in the row's total.
 - **More than 500 containers** from one engine make it a runtime the app can't read, never a
   shortened list (this design's call): the cap bounds how long a scan reads and how many rows the
   list holds.
@@ -131,21 +131,20 @@ At each scan the app looks for these Docker Engine API sockets, in this order:
 - **Timeouts:** each request has a short timeout of the builder's choosing, so a hung runtime
   never holds up the scan.
 
-## The card
+## The row
 
-- Title "Containers". Value "3 running", "1 running" or "None running"; detail is the total
-  memory, formatted for memory and the locale (`1.2 GB`), when any are running. "Not known yet"
-  until the first scan. The informational tone, as Servers.
+- Title "Containers", symbol `shippingbox`. Value "3 running", "1 running" or "None running"; detail
+  is the total memory, formatted for memory and the locale (`1.2 GB`), when any are running. "Not
+  known yet" until the first scan. The informational tone, as Servers.
 - **A runtime the app can't read** adds to the detail: "1.2 GB, 1 runtime unreadable". With none
   read at all and one unreadable, the value is "Can't read" (this design's calls).
-- It is always in the grid, whether or not a runtime is installed (this design's call): the sixth
-  card fills the third row.
+- It is always in the list, whether or not a runtime is installed (this design's call).
 - A click on it, or activating it with VoiceOver, shows the list.
 
 ## The list
 
-- **The panel's second view,** as Servers': a header with Back and the title "Containers", the
-  table, and the footer.
+- **The panel's second view,** as Servers': a header with Back and the title "Containers", and
+  the table.
 - **Columns:** Name, Image, Runtime, Up, Memory. Sorted by memory, largest first (this design's
   call: the question is where the RAM goes).
 - **A click on the name or image copies it,** with the "Copied" confirmation, as Servers' cells.
@@ -154,7 +153,7 @@ At each scan the app looks for these Docker Engine API sockets, in this order:
   not `…@sha256:…`), since the cell's truncation otherwise hides the tag; a click copies the whole
   reference (owner, 2026-11-27).
 - **Empty:** "No containers running", unless no runtime was read and one couldn't be; then only
-  the lines naming the runtimes it couldn't read, as the card says "Can't read".
+  the lines naming the runtimes it couldn't read, as the row says "Can't read".
 - **Each runtime the app can't read** gets a line under the table naming it: "Couldn't read Podman".
 - **Over 12 rows the table scrolls,** and builds each row only as it scrolls into view, so a long
   list never builds all its rows at once; an engine with more than 500 containers is one the app
@@ -162,7 +161,7 @@ At each scan the app looks for these Docker Engine API sockets, in this order:
 
 ## When it scans
 
-As the servers: one scan when the panel opens, for the card; every 2 s while the list is shown;
+As the servers: one scan when the panel opens, for the row; every 2 s while the list is shown;
 nothing while the panel is closed. Unlike the servers, at most one scan runs at a time: an opening,
 a showing of the list or a tick while a scan runs starts none, and that scan's result is applied,
 so a slow runtime never has two scans reading it (this design's call). Each scan runs at
@@ -174,21 +173,21 @@ flight, within about 70 s.
 
 - `PrinceDevToolsCore/Package.swift` gains a `Containers` library and its tests;
   `PrinceDevTools/project.yml` its product. No new dependency.
-- The app's design gains the card and its target list entry; its "adding a tool" line already
+- The app's design gains the row and its target list entry; its "adding a tool" line already
   covers a tool with a list.
 
 ## Testing
 
 - **Unit tests** with recorded API responses: the socket list (a symlink to a known socket read
   once, two sockets with one engine `ID` as one, a context socket, a `tcp://` context skipped),
-  a refused socket left out and a failing one shown as unreadable on the card and the list, the
+  a refused socket left out and a failing one shown as unreadable on the row and the list, the
   memory figure on cgroups v1 and v2, failed stats shown as "—" and left out of the total, a
-  runtime failing midway, the card's wording for 0, 1 and many, the sort by memory, an image shown
+  runtime failing midway, the row's wording for 0, 1 and many, the sort by memory, an image shown
   without its digest, and no second scan started while one runs.
-- **On a real Mac:** with OrbStack running and `docker run -d nginx`, the card and row show it
-  within one scan, and its memory is within a few percent of `docker stats --no-stream`; with
-  OrbStack stopped, the card says "None running" and OrbStack stays stopped; two runtimes running
-  at once both list.
+- **On a real Mac:** with OrbStack running and `docker run -d nginx`, the Containers row and the
+  list show it within one scan, and its memory is within a few percent of `docker stats
+  --no-stream`; with OrbStack stopped, the row says "None running" and OrbStack stays stopped; two
+  runtimes running at once both list.
 
 ## Unverified
 
@@ -205,4 +204,4 @@ flight, within about 70 s.
 ## Left to the builder
 
 - The HTTP reader's shape and the request timeout.
-- The SF Symbol, the column widths and how the time up is worded (as Servers': "10 h", "3 d").
+- The column widths and how the time up is worded (as Servers': "10 h", "3 d").

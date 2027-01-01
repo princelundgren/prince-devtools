@@ -1,6 +1,6 @@
 ---
 status: building
-verified: 2026-12-07
+verified: 2027-01-01
 governs:
   - PrinceDevToolsCore/Sources/CloudLogins/**
   - PrinceDevToolsCore/Tests/CloudLoginsTests/**
@@ -51,10 +51,9 @@ and fixing standalone PrinceClockIn's main ergonomic limits — lets the user re
   - macOS notifications with an optional **working-hours schedule**, grouped delivery, and
     **Log In** / **Done** notification actions.
 - **Improvements over standalone `PrinceClockIn`:**
-  - **Main-panel glance and one-click renewal:** the **Logins** card in the 2-column grid shows
-    active/due/running state at a glance, and when any login is due the top message area shows one
-    summary message with a direct **Log In to N Due** (or **Log In**) button and raises the menu
-    bar attention icon.
+  - **Main-panel glance and one-click renewal:** the **Logins** card in the CONTROLS column shows
+    active/due/running state at a glance, and when any login is due it carries a direct
+    **Log In to N Due** (or **Log In**) button, with the menu bar attention icon raised.
   - **Always-reachable Set Timer:** each login tile in the Logins view offers a sibling
     **Set Timer…** button (never nested inside the tile button and never a SwiftUI `Menu`,
     avoiding macOS 27's popover activation bug), so a timer can always be adjusted whenever the
@@ -177,7 +176,7 @@ A **login** has a display name, a kind, a session length and a timer:
     `U+FEFF`) — before **Run It** / **Not Now**.
 
 **Lazy discovery & file safety:** CLI config discovery runs only when opening the Logins second
-view's empty state or Settings → Cloud Logins (never when opening the main panel's card grid). The
+view's empty state or Settings → Cloud Logins (never when opening the main panel). The
 config-path overrides (`AWS_CONFIG_FILE`, `DATABRICKS_CONFIG_FILE`, `CLOUDSDK_CONFIG`,
 `AZURE_CONFIG_DIR`) are read from the app's own launch environment (launchd's), not the login
 shell's. CLI config files (`~/.aws/config`, `~/.databrickscfg`, `~/.azure/azureProfile.json`) may
@@ -240,7 +239,7 @@ Session lengths use one list everywhere: 8 hours, 12 hours, 1 day, 3 days, 7 day
   sanitizes entries (absolute paths only, dropping empty, relative or world-writable directories).
   On timeout or a missing sentinel, falls back to the standard paths for the rest of this launch
   (a manual **Check Now** or the next launch tries again).
-- **Sequential queue:** every login trigger (tile click, **Log In to N Due**, preset, message-area
+- **Sequential queue:** every login trigger (tile click, **Log In to N Due**, preset, Logins card
   button, notification action, right-click menu) feeds one sequential queue. Logins already running
   or queued are not duplicated.
 - **Unapproved custom command in a batch:** if a queued Custom login has an unapproved command, the
@@ -254,11 +253,11 @@ Session lengths use one list everywhere: 8 hours, 12 hours, 1 day, 3 days, 7 day
   `POSIX_SPAWN_SETPGROUP` (`pgroup = 0`) so timeout or **Cancel All** signals only that CLI's
   process group (`SIGTERM`, then `SIGKILL` 2 seconds later, cancelling the `SIGKILL` timer once
   reaped).
-- **Quit and updates:** quitting while a batch runs calls `updater.dropPostponedRelaunch()`,
-  cancels the batch, and waits up to 3 seconds in `applicationShouldTerminate`;
-  `applicationWillTerminate` calls `runner.killAll()` to clean up any surviving process groups.
-  Sparkle postpones relaunch for an update while a batch runs (`shouldPostponeRelaunchForUpdate`),
-  and `PanelFooter` shows `"Version <x> installs after the logins finish"` without `View…`.
+- **Quit and updates:** quitting while a batch runs calls `updater.dropPostponedRelaunch()`, cancels
+  the batch, and waits up to 3 seconds in `applicationShouldTerminate`; `applicationWillTerminate`
+  calls `runner.killAll()` to clean up any surviving process groups. Sparkle postpones relaunch for
+  an update while a batch runs (`shouldPostponeRelaunchForUpdate`), and the panel's update banner
+  shows `"Version <x> installs after the logins finish"` without `View…`.
 - **Failure output:** kept in memory only, capped to a 64 KiB tail buffer, and expandable inline
   via **Show Output…**.
 
@@ -285,31 +284,31 @@ Session lengths use one list everywhere: 8 hours, 12 hours, 1 day, 3 days, 7 day
 
 ## Panel and Settings integration
 
-### Main panel: message area and card
+### Main panel: Logins card and attention messages
 
-- **Message area:** `CloudLogins` follows the shell's "messages define attention" invariant and
-  contributes messages in panel order (after the System Health, Servers and Containers messages):
+- **Attention messages:** `CloudLogins` follows the shell's "messages define attention" invariant
+  and contributes messages after System Health's. They drive the menu bar attention icon and its
+  accessibility label; the first page has no message area (Prince, 2026-12-08), so the Logins card
+  carries them.
   - When one or more logins are **due** (expiring, expired or logged out): one summary message —
     naming the single login when only one is due (e.g. `"prod expired"` or `"prod expiring in
     18m"`), or the counts when several are (e.g. `"2 cloud logins expiring"`, `"1 expired, 1
     expiring"`). Uses `PanelTone.red` for expired/logged-out and `PanelTone.yellow` (warning) when
     only expiring; either raises the menu bar attention icon so expiring logins are never missed.
-    Carries a **Log In to N Due** (or **Log In** when `N == 1`) button shown while at least one due
-    login is not currently running or queued (`N` counts those logins; clicking adds them to the
-    queue, joining any running batch; hides when `N == 0`). Trailing action buttons in `MessageArea`
-    use `ViewThatFits` (side-by-side when they fit, stacked vertically when **Open Activity
-    Monitor** and **Log In to N Due** both appear at 320 pt).
+    Carries a **Log In to N Due** (or **Log In** when `N == 1`) button, shown in the Logins card
+    while at least one due login is not currently running or queued (`N` counts those logins;
+    clicking adds them to the queue, joining any running batch; hides when `N == 0`).
   - When `cloud-logins.json` was unreadable or unsupported at launch and couldn't be set aside:
     `"Couldn't read cloud logins"` (detail `"Couldn't set the file aside; changes won't be saved in
     this session."`, `PanelTone.red`), driving the red menu bar attention icon (`StatusItemController`)
     and `LoginsControlCard`'s red error subtitle, with the full non-dismissible banner in `LoginsView`.
   - When saving `cloud-logins.json` fails (shown after the due summary): `"Couldn't save cloud
     logins"` (detail `"Changes will be lost when PrinceDevTools quits."`, `PanelTone.red`), so
-    clicking the red menu bar icon immediately explains why it is red.
+    the card says why the menu bar icon is red.
   - A failed early renewal of a non-due login turns the Logins card red and shows its error inline
-    in the Logins view without raising a message-area alert; a failed due login stays due in the
-    message area.
-- **Logins card** (7th card in `CardGrid`, row 4 left):
+    in the Logins view without raising an attention message; a failed due login stays in the due
+    message.
+- **Logins card** (`LoginsControlCard`, under Keep Awake):
   - Title: `"Logins"`.
   - Tone:
     - `.notKnown` before initial load;
@@ -322,22 +321,24 @@ Session lengths use one list everywhere: 8 hours, 12 hours, 1 day, 3 days, 7 day
     - while a batch runs, `.red` if any login not currently running or queued is expired, logged
       out or failed; `.yellow` if any login not currently running or queued is expiring; otherwise
       `.info`.
+    - A red message without a button (unreadable state, save failed) turns the card red and
+      replaces its detail.
   - Value & detail: e.g. `"4 active"` / `"Next in 3h 12m"`, `"2 expiring"` / `"prod in 18m"`,
     `"1 expired"` / `"dev, 1 expiring"`, `"Logging in…"` / `"1 of 2"`, `"No timers"` /
     `"2 tracked"`, or `"None tracked"` / `"Click to set up"`.
   - Clicking the card opens the panel's second view (**Logins**).
 - **Right-click status item menu:** adds a right-click `NSMenu` to `StatusItemController`
   (available even when 0 logins are tracked): **Log In to N Due** (or **Log In** when `N == 1`;
-  same rule as the message area — shown while at least one due login is not currently running or
+  same rule as the card's button — shown while at least one due login is not currently running or
   queued, hidden when `N == 0`), **Install Update <version>…** (when waiting and not postponed),
   **Settings…**, **Check for Updates…** and **Quit**.
 
 ### Second view: Logins
 
-Uses PrinceDevTools' standard 320 pt panel width (avoiding a width jump when opening from the
-cards), capped to the screen's `visibleFrame` height via `panelListHeights`, with **Back**, title
-`"Logins"`, and **Check Now** in the header (shown when at least one checkable login is tracked,
-disabled with a reason tooltip while a check or CLI login is running):
+Uses the panel's uniform 520 pt width, capped to the screen's `visibleFrame` height via
+`panelListHeights`, with **Back**, title `"Logins"`, and **Check Now** in the header (shown when at
+least one checkable login is tracked, disabled with a reason tooltip while a check or CLI login is
+running):
 
 1. **Banners** (at most two, highest priority first — a third waits until one clears): State set
    aside (Show in Finder… / Dismiss) or State not set aside (Show in Finder…, non-dismissible while
@@ -416,16 +417,15 @@ segmented tab bar switching between three sub-panes (preserving `PrinceClockIn`'
 - `PrinceDevToolsCore/Package.swift`: add `CloudLogins` library target and `CloudLoginsTests`.
 - `PanelKit/Colors.xcassets`: add `Running` (purple), `Accent` and `Link` colour tokens with
   light, dark and Increase Contrast variants (≥4.5:1).
-- `PanelKit/MessageArea.swift`: generalize trailing action buttons (`ViewThatFits` stacking at
-  320 pt) and allow `PanelTone.yellow` warning messages beside `PanelTone.red`.
-- `PanelKit/PanelFooter.swift`: add postponed-relaunch state (`"Version <x> installs after the
-  logins finish"`, hiding `View…`).
-- `PrinceDevTools/PrinceDevTools/PanelView.swift`: add the Logins card (row 4 left in `CardGrid`),
-  add `LoginsView` to the second-view router with `panelListHeights`, and support opening directly
-  on `LoginsView` from a notification click.
+- `PanelKit/PanelFooter.swift`: `panelFooterUpdateText` words a postponed relaunch (`"Version <x>
+  installs after the logins finish"`).
+- `PrinceDevTools/PrinceDevTools/PanelView.swift`: add the Logins card to the CONTROLS column, add
+  `LoginsView` to the second-view router with `panelListHeights`, and support opening directly on
+  `LoginsView` from a notification click.
 - `PrinceDevTools/PrinceDevTools/SettingsView.swift`: group `SettingsPane` into **App** (General,
-  About) and **Tools** (System Health, Cloud Logins), host Logins, Presets and Notifications under
-  Cloud Logins' segmented tab bar, and support the `LoginsPaneRequest` deep link.
+  About) and **Tools** (a pane per tool, Cloud Logins among them), host Logins, Presets and
+  Notifications under Cloud Logins' segmented tab bar, and support the `LoginsPaneRequest` deep
+  link.
 - `PrinceDevTools/PrinceDevTools/StatusItemController.swift`: observe `CloudLogins` messages
   alongside `HealthMonitor`, render the attention icon yellow when only `.yellow` messages are
   present (red when any `.red` message is present), and add the right-click status item `NSMenu`.
@@ -447,9 +447,6 @@ segmented tab bar switching between three sub-panes (preserving `PrinceClockIn`'
   `{"com.apple.security.automation.apple-events":true}` via `plutil -convert json` + `jq -cS '.'`
   on the app bundle, and verifies zero entitlements on all remaining nested executables and bundles
   under `Contents/Frameworks`.
-- Update `docs/superpowers/specs/2026-11-24-princedevtools-design.md`, `AGENTS.md` and this
-  spec's `status` once Cloud Logins lands to drop the pre-landing entitlement and right-click
-  qualifiers.
 
 ## Testing
 
@@ -483,7 +480,7 @@ segmented tab bar switching between three sub-panes (preserving `PrinceClockIn`'
     starts, and Cancel All terminates the CLI process group.
   - Run `aws sso login` in a separate terminal and verify FSEvents updates the timer without
     polling.
-  - Verify expiring/expired summary appears in the main panel's message area, raises the menu bar
+  - Verify expiring/expired summary appears on the Logins card, raises the menu bar
     attention icon, and **Log In to N Due** starts the batch directly (switching to Logins when a
     Custom login needs **Done** or **Run It**).
   - Verify notifications arrive on time (and wait outside working hours), denying Terminal

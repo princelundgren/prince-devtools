@@ -29,7 +29,7 @@
     <key>SUEnableSystemProfiling</key>
     <false/>
     <key>SUFeedURL</key>
-    <string>https://updates.princelundgren.com/princedevtools/appcast.xml</string>
+    <string>https://updates.princeworks.app/princedevtools/appcast.xml</string>
     <key>SUPublicEDKey</key>
     <string>2KvmzhYpdJqQb2KliZZQGm5291TEwNrFmDo5FSrDCZ8=</string>
     <key>SURequireSignedFeed</key>

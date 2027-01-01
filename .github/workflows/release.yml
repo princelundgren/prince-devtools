@@ -34,7 +34,7 @@ jobs:
       TAG: ${{ github.ref_name }}
       APP: build/PrinceDevTools.app
       RELEASE_DIR: build/release
-      UPDATE_URL_PREFIX: https://updates.princelundgren.com/princedevtools/
+      UPDATE_URL_PREFIX: https://updates.princeworks.app/princedevtools/
     steps:
       - name: Check the tag
         run: |

@@ -1,6 +1,6 @@
 ---
 status: building
-verified: 2026-12-20
+verified: 2027-01-01
 governs:
   - PrinceDevToolsCore/Sources/SessionRestore/**
   - PrinceDevTools/PrinceDevTools/SessionRestoreMonitor.swift
@@ -25,7 +25,7 @@ into their own tabs after a restart with one click.
   capture when zero live sessions are running, and after a reboot (`kern.bootsessionuuid`) merge
   live sessions into the saved snapshot until every prior-boot session has been seen live or the
   user explicitly runs **Save Now** or **Clear Snapshot**.
-- **One-click restore, safe by default:** restore runs only on explicit user click (**Restore All**
+- **One-click restore, safe by default:** restore runs only on explicit user click (**Restore N**
   or per-session **Restore**), skips any session whose `(agent, sessionId)` is already live,
   validates session IDs and directories before running, and invokes terminal CLIs directly by
   executable and argument list (never through a shell string).
@@ -100,10 +100,11 @@ argv + environment (`KERN_PROCARGS2`).
 - **Triggers:**
   1. Low-frequency background timer while auto-snapshot is enabled (default 5 min, configurable
      1–30 min in Settings, 10 % tolerance, paused on sleep and resumed on wake).
-  2. Immediate snapshot on system `willSleep` and app `applicationWillTerminate`.
+  2. Immediate snapshot, while auto-snapshot is enabled, at launch, on system `willSleep` and on
+     app `applicationWillTerminate`.
   3. Immediate snapshot on manual **Save Now** in `SessionsView`.
-- **Empty-scan and post-reboot merge protection:** automatic snapshots (timer, sleep, quit) never
-  overwrite an existing non-empty snapshot when the scan finds zero live sessions. Each saved
+- **Empty-scan and post-reboot merge protection:** automatic snapshots (timer, launch, sleep, quit)
+  never overwrite an existing non-empty snapshot when the scan finds zero live sessions. Each saved
   snapshot records the macOS boot session UUID (`kern.bootsessionuuid`, read directly via
   `sysctlbyname` with zero subprocesses). When an automatic snapshot runs on a different boot (or
   upgrades a legacy snapshot without a boot ID), it tracks the prior snapshot's session IDs as
@@ -146,12 +147,14 @@ the process `PATH`, rejecting directories.
 
 - **First page (`CONTROLS` column, below `Logins`):** tactile **Sessions** card showing:
   - When restorable sessions exist (e.g., after a reboot): `"N to restore"` with an inline
-    **Restore** button.
-  - Otherwise when live sessions exist: `"N live"` and the last snapshot time.
-  - Otherwise: `"None saved"`.
+    **Restore N** button (hidden while a restore runs).
+  - Otherwise when live sessions exist: `"N live"` and the last snapshot's age (`"Not snapshotted
+    yet"` without one).
+  - Otherwise: `"N saved"` when a snapshot holds sessions, else `"None saved"`.
+  - While a restore runs: `"Restoring…"`.
   - Clicking the card opens `SessionsView`.
 - **Second view (`SessionsView`):**
-  - Header with Back, `"Sessions"`, **Save Now**, and **Restore All** (when restorable sessions
+  - Header with Back, `"Sessions"`, **Save Now**, and **Restore N** (when restorable sessions
     exist).
   - List of saved sessions showing agent label, title (or folder name), terminal + tab/space name,
     folder path, live/restorable/missing status, and per-row **Restore** button.

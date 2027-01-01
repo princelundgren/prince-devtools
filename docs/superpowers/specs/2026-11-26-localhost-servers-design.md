@@ -1,6 +1,6 @@
 ---
 status: building
-verified: 2026-11-27
+verified: 2027-01-01
 governs:
   - PrinceDevToolsCore/Sources/LocalServers/**
   - PrinceDevToolsCore/Tests/LocalServersTests/**
@@ -22,9 +22,9 @@ looked up, not an alarm.
 
 ## Goals
 
-- **A Servers card** in the panel's grid: how many servers listen, and how many have lost the
-  process that started them. A click on it shows the list (owner chose a card that opens a list,
-  for a glance first and the detail a click away).
+- **A Servers row** in the panel's Monitors list: how many servers listen, and how many have lost
+  the process that started them. A click on it shows the list (Prince chose a summary that opens a
+  list, for a glance first and the detail a click away).
 - **A row per server:** port, process name, pid, folder, time running, and a mark when its parent
   process is gone. Its menu opens `http://localhost:<port>` in the default browser.
 - **Only the servers someone started** (owner chose the fixed-ports and home-folder filters): see
@@ -33,7 +33,7 @@ looked up, not an alarm.
 
 ## Non-goals
 
-- **Alerts:** no message, no red or yellow card, no change to the menu bar icon. A running server
+- **Alerts:** no message, no red or yellow row, no change to the menu bar icon. A running server
   is not a fault (this design's call).
 - Linking a server to the agent session that started it, its git branch, or its memory and CPU.
 - Other users' and root's servers: macOS lets an app without privileges read only its own user's
@@ -120,25 +120,23 @@ port floor) and one `lstat` per server (folder gone). No subprocess, no entitlem
 - **Cost:** one scan of 870 processes measured 5.6 ms on a 12-core Mac, 2026-11-26 (a probe; the
   module's own scan is measured again in the build).
 
-## The card
+## The row
 
-- Title "Servers". Value "8 listening", "1 listening", "None listening"; detail "3 orphaned"
-  when any are, none otherwise (owner chose "orphaned", 2026-11-26). The "Not known yet" state
-  until the first scan, then a new informational tone, neither green nor red, with its own symbol
-  (see "Shell changes").
-- A click on the card, or activating it with VoiceOver, shows the list. Its VoiceOver label
-  names the value and the detail and says it opens the list.
+- Title "Servers", symbol `network`. Value "8 listening", "1 listening", "None listening"; detail
+  "3 orphaned" when any are, none otherwise (Prince chose "orphaned", 2026-11-26). "Not known yet"
+  until the first scan, then the informational tone, neither green nor red.
+- A click on the row, or activating it with VoiceOver, shows the list. Its VoiceOver label names
+  the value and the detail and says it opens the list.
 
 ## The list
 
-- **Replaces the cards and messages** in the panel; a header with a Back control and the title
-  "Servers" returns to them. The footer stays. The panel opens on the cards each time.
+- **Replaces the first page** in the panel; a header with a Back control and the title "Servers"
+  returns to it. The panel opens on the first page each time.
 - **Rows** (owner chose a table, 2026-11-26): one line per server under column titles Port,
   Process, PID, Folder, Running and Orphaned: `:8000  python3  4242  image-gen  10 h  ⚠`; the
   folder is its last component; the pid, beside the name, makes the process easy to find in
   Activity Monitor; the ⚠ symbol (with a help tag "Orphaned: the process that started it has
-  exited") when its parent is gone. The panel widens for the list and narrows again on Back; the
-  cards keep their width.
+  exited") when its parent is gone. The panel keeps its 520 pt width.
 - **Parent gone** (owner chose the chain, 2026-11-26): agents start servers through a wrapper
   (`npm run dev`, `uv run`, a shell), and when the session ends the wrapper is handed to `launchd`
   (pid 1), not the server under it (checked on macOS 27, 2026-11-26: after the outer shell exited,
@@ -162,12 +160,13 @@ port floor) and one `lstat` per server (folder gone). No subprocess, no entitlem
   shows it in Finder (not when it is gone). The cell under the pointer is highlighted.
 - **Open in Browser**, from the row's menu, opens `http://localhost:<port>` with
   `NSWorkspace.shared.open`; a server that isn't HTTP shows the browser's own error.
-- **A row's menu** (owner chose it, 2026-11-26), on right-click and on a … that shows at the
-  end of the row under the pointer: Open in Browser, Copy Link (`http://localhost:<port>`), Copy
-  PID, Show Folder in Finder (`NSWorkspace.activateFileViewerSelecting`, off when the folder is
-  gone), Stop Server… and Force Stop Server…. Activity Monitor has no URL scheme or scripting
-  dictionary, and its search doesn't match a pid (owner checked, 2026-11-27), so the app can't
-  open it on the process and the menu leaves it out.
+- **A row's menu** (Prince chose it, 2026-11-26), on right-click and on a … that shows at the end of
+  the row under the pointer or with keyboard or VoiceOver focus: Open in Browser, Copy Link
+  (`http://localhost:<port>`), Copy PID, Show Folder in Finder
+  (`NSWorkspace.activateFileViewerSelecting`, off when the folder is gone), Stop Server… and Force
+  Stop Server…. Activity Monitor has no URL scheme or scripting dictionary, and its search doesn't
+  match a pid (Prince checked, 2026-11-27), so the app can't open it on the process and the menu
+  leaves it out.
 - **Stopping a server** (owner, 2026-11-27, reversing the app's rule for this list, since
   Activity Monitor can't be opened on the process): Stop sends `SIGTERM`, Force Stop `SIGKILL`,
   each with `kill(2)` after a dialog naming the process, port and pid. Right before sending, the
@@ -175,14 +174,14 @@ port floor) and one `lstat` per server (folder gone). No subprocess, no entitlem
   reused; otherwise nothing is sent and the panel says the process had already exited. A refused
   signal is reported too. The list scans again at once.
 - **Empty:** "No servers listening" in place of rows.
-- **Open Activity Monitor** at the list's foot, as in the message area.
+- **Open Activity Monitor** at the list's foot.
 - **Parent gone is a hint, not a verdict:** a process that detaches on purpose also ends its
   chain at 1 with a folder: `ssh -f`, a daemon, and a `tmux` server, so a server in a `tmux` pane
   shows ⚠ while its session lives. Accepted (owner, 2026-11-26).
 
 ## When it scans
 
-- **On panel open:** one scan, for the card. Nothing while the panel is closed.
+- **On panel open:** one scan, for the row. Nothing while the panel is closed.
 - **While the list is shown:** every 2 s, on a timer of the module's own with at least 0.2 s
   tolerance, armed when the list appears and stopped when it goes or the panel closes. A tick
   while a scan still runs starts none, so slow scans don't stack up.
@@ -195,15 +194,12 @@ port floor) and one `lstat` per server (folder gone). No subprocess, no entitlem
 ## Shell changes
 
 - The panel gains a second view (the list) and a way back.
-- `PanelKit`'s card becomes clickable for a card that opens something, and keeps today's look
-  for those that don't; `PanelTone` gains the informational tone and its symbol.
-- The fifth card makes the grid three rows; the cards keep one size.
+- `PanelTone` gains the informational tone and its symbol.
 - `PrinceDevToolsCore/Package.swift` gains the `LocalServers` library and `LocalServersTests`, and
   `PrinceDevTools/project.yml` the product.
 - The app's design is updated in the commits that build these: its target list (`SystemHealth`,
-  `PanelKit`), its Panel section and card states, the Efficiency lines that name the only process
-  scans, and "adding a tool is a new card, message source, Settings pane and module", which this
-  tool meets with a card, a second view and a module.
+  `PanelKit`), its Panel section, the Efficiency lines that name the only process scans, and what
+  adding a tool takes, which this tool meets with a row, a second view and a module.
 
 ## Testing
 
@@ -214,21 +210,19 @@ port floor) and one `lstat` per server (folder gone). No subprocess, no entitlem
   forked workers on one socket as one row showing the oldest, two ports as two rows, the sort
   order; parent gone for a direct orphan, a wrapped one, a chain ending at an app in `/`, a chain
   ending at another user's process, a loop; a process failing mid-scan skipped, a stale scan
-  result dropped, the card's wording for 0, 1 and many; Stop sending its signal only while the
+  result dropped, the row's wording for 0, 1 and many; Stop sending its signal only while the
   start time matches, never to a pid of 0 or below, an exited process read as changed, a refused
-  signal's error, and a real child process ended. `PanelKit`: the clickable card and a five-card
-  `CardGrid`.
+  signal's error, and a real child process ended.
 - **On a real Mac:** `python3 -m http.server 8765` in a folder shows its row within one scan; a
   click on its port copies its link, and Open in Browser in its menu opens it; the row gets ⚠ when
-  the shell that started it is killed, and so does one started as
-  `sh -c "python3 -m http.server 8766; :" &` from a shell that then exits; deleting its folder
-  shows "folder gone"; a server on a random port (`python3 -m http.server 0`) or in `/tmp` does
-  not show; a dual-stack listener shows its address; Stop and Force Stop in its menu end it after
-  the confirmation, and a refusal shows its message; no privacy prompt for a server in
-  `~/Documents`; VoiceOver reads the card and a row; the scan time on the Mac's real process count;
-  the panel-closed budgets unchanged.
+  the shell that started it is killed, and so does one started as `sh -c "python3 -m http.server
+  8766; :" &` from a shell that then exits; deleting its folder shows "folder gone"; a server on a
+  random port (`python3 -m http.server 0`) or in `/tmp` does not show; a dual-stack listener shows
+  its address; Stop and Force Stop in its menu end it after the confirmation, and a refusal shows
+  its message; no privacy prompt for a server in `~/Documents`; VoiceOver reads the Servers row and
+  a list row; the scan time on the Mac's real process count; the panel-closed budgets unchanged.
 
 ## Left to the builder
 
-- The SF Symbols, the row layout's exact sizes, and how the time running is rounded and worded.
+- The informational tone's SF Symbol, the row layout's exact sizes, and how the time running is rounded and worded.
 - The Back control's look and the transition between the two views.

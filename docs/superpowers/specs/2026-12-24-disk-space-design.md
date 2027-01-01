@@ -1,6 +1,6 @@
 ---
 status: live
-verified: 2026-12-24
+verified: 2027-01-01
 governs:
   - PrinceDevToolsCore/Sources/SystemHealth/DiskDrop.swift
   - PrinceDevToolsCore/Sources/SystemHealth/HealthEvaluator.swift
@@ -78,16 +78,15 @@ Checked on 2026-12-24.
   threshold, and only a new drop after that notifies again. Lowering the threshold to or below the
   free space ends the drop too. A failed reading, which clears the red today, neither ends a drop
   nor starts one.
-- **Text:** title "Startup disk is low on space", body "12 GB free." Once Build Folders exists, the
-  body adds the two largest folders, whether or not they can be deleted now: "Largest build folders:
-  api (68 GB, in use), web (4 GB)." Names pass through `DisplayText.sanitized` here, in the disk
-  message and in the view.
+- **Text:** title "Startup disk is low on space", body "12 GB free." The body adds the two largest
+  folders, whether or not they can be deleted now: "Largest build folders: api (68 GB, in use), web
+  (4 GB)." Names pass through `DisplayText.sanitized` here, in the disk message and in the view.
 - **Names never hold it up:** the scan delivers its result by callback, since awaiting a
   `.background` task would raise its priority. If none has arrived 10 s after the drop, the
   notification goes without names and the scan finishes for the view.
-- **Click:** opens the panel, and once it exists, the Build Folders view. The notification has its
-  own category, handled before Cloud Logins' fallback, which would open the Logins view. A click
-  that launches the app opens no panel, as for the other notifications.
+- **Click:** opens the panel, and the Build Folders view. The notification has its own category,
+  handled before Cloud Logins' fallback, which would open the Logins view. A click that launches the
+  app opens no panel, as for the other notifications.
 - **Permission** is asked for at the first drop, not at launch, unless Cloud Logins or Keep Awake
   already has it. If it is denied, the icon and panel still show the problem.
 - **Setting:** System Health → Disk gets **Notify when space is low**, on by default. Cloud Logins'
@@ -253,15 +252,6 @@ characters is refused.
 
 1. The low-space notification, useful alone.
 2. Build Folders, and then the folder names in the notification.
-
-## Repo docs to update with implementation
-
-- `2026-11-24-princedevtools-design.md`: the notifications non-goal, "Culprit" (disk has none
-  today), Settings, the targets list, the `MONITORS` rows, "Efficiency", and the sentence that only
-  Cloud Logins and Keep Awake notifications open a view.
-- `2026-12-17-git-work-design.md`: its runner and discovery gain a second user.
-- `AGENTS.md`: the subprocess rule, for Git on a confirmed deletion.
-- `README.md`: System health and the tools list.
 
 ## Testing
 

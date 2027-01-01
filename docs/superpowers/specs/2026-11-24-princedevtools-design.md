@@ -1,6 +1,6 @@
 ---
 status: building
-verified: 2026-12-29
+verified: 2027-01-01
 governs:
   - PrinceDevTools/**
   - PrinceDevToolsCore/**
@@ -53,11 +53,9 @@ single app must not become overwhelming (owner).
 - Grouping an agent with its helper processes; the culprit is one process by name.
 - Typed or pasted tools (JSON, Base64, JWT): they belong in a web tool, not a menu bar panel
   (owner).
-- The later tools; the shell only has to make adding one a new card, message source, Settings pane
-  and module, and for a tool with a list, the panel's second view. Cloud Logins is the one wider
-  exception (right-click menu, quit cleanup wait, Sparkle deferral,
-  notification-click navigation, `PanelHostingController` Escape handling, clock/time-zone
-  observers, and yellow attention tinting; see `2026-12-06-cloud-logins-design.md`).
+- The later tools; the shell only has to make adding one a new monitor row or control card,
+  message source, Settings pane and module, and for a tool with a list or detail screen, the
+  panel's second view. A tool that needs more of the shell says so in its own design.
 - Watching other users' processes: the process meter counts the current user's, which is the
   limit their agents hit.
 
@@ -102,8 +100,11 @@ single app must not become overwhelming (owner).
   `px` pixels with sharp, `sharp(svg, {density: 72 * px / 1024}).resize(px, px).png()`, and
   `menu-bar-icon.svg` repeats its lines and dot in black. A change to one updates all.
 - `PrinceDevToolsCore` targets: `SystemHealth` (readings, averaging, threshold evaluation, no
-  AppKit), `PanelKit` (the tones, the card, message and footer views and the menu bar label shared
-  by every tool, and the Settings text for launch at login and the version), `LocalServers` (the
+  AppKit), `PanelKit` (the tones and colour tokens; the health strip `HealthMetricsView`, the
+  monitor list's `ToolGroupView`, `ToolRowView` and `ToolGroupDivider`, and `PanelSectionHeader`;
+  the menu bar label; the update row's wording; the Settings text for launch at login and the
+  version; and `CardGrid`, `CardView`, `MessageArea` and `PanelFooter`, which the app no longer
+  places), `LocalServers` (the
   localhost servers tool's list from libproc, its wording and its scans, no AppKit; its own
   design is `2026-11-26-localhost-servers-design.md`), `Containers` (the containers tool's reads
   of the Docker Engine API over each runtime's Unix socket, its wording and its scans, no AppKit;
@@ -181,9 +182,10 @@ single app must not become overwhelming (owner).
   The status item's accessibility label names the first message. No text in the menu bar.
 - Opening the app while it runs opens the panel, so a menu bar that hides the icon doesn't lose
   it.
-- **Right-click menu:** offers **Log In to N Due** (or **Log In** when `N == 1`, while at least
-  one due login is not currently running or queued), **Install Update <version>…** (when waiting
-  and not postponed), Settings…, Check for Updates… and Quit.
+- **Right-click menu:** offers **Turn Keep Awake On** / **Off**, **Log In to N Due** (or
+  **Log In** when `N == 1`, while at least one due login is not currently running or queued),
+  **Install Update <version>…** (when waiting and not postponed), Settings…, Check for Updates…
+  and Quit.
 
 ### Panel
 
@@ -235,11 +237,11 @@ single app must not become overwhelming (owner).
     vertical dividers and no hover chrome. Healthy metrics use neutral typography without green
     badges so warning (yellow) and critical (red) cells stand out immediately with their distinct
     symbol and subtle tint.
-  - **Controls (left column)**: tactile cards for direct actions — **Keep Awake** (`KeepAwakeRowView`)
-    with a native macOS switch and a disclosure row for timers, **Logins** (`LoginsControlCard`)
-    with status, account detail, disclosure, and inline **Log In** button when due, and **Sessions**
-    (`SessionsControlCard`) with live/restorable counts, disclosure, and inline **Restore** button
-    when saved sessions are not currently running.
+  - **Controls (left column)**: tactile cards for direct actions — **Keep Awake**
+    (`KeepAwakeCardView`) with a native macOS switch and a disclosure row for timers, **Logins**
+    (`LoginsControlCard`) with status, account detail, disclosure, and inline **Log In** button when
+    due, and **Sessions** (`SessionsControlCard`) with live/restorable counts, disclosure, and
+    inline **Restore** button when saved sessions are not currently running.
   - **Monitors (right column)**: one calm grouped surface (`ToolGroupView`) with hairline dividers
     and borderless hover rows (`ToolRowView`) for **Servers**, **Containers**, **AI Usage**,
     **Agents**, **Git Work**, **Build Folders**, and **Pull Requests**.

@@ -155,7 +155,7 @@ single app must not become overwhelming (owner).
   `NSXPCListener` code-signing requirement against the app, and zero entitlements on
   `KeepAwakeHelper` and all remaining nested executables and bundles under `Contents/Frameworks`.
 - **Releases:** Developer ID signing, `notarytool`, Sparkle feed at
-  `https://updates.princelundgren.com/princedevtools/appcast.xml` (the host's prefixes carry no
+  `https://updates.princeworks.app/princedevtools/appcast.xml` (the host's prefixes carry no
   hyphen). Sparkle settings as prince-clockin's `Info.plist`: signed feed required, verification
   before extraction, daily automatic checks, no system profiling. Sparkle's pin is bumped by hand
   from its GitHub releases, since Dependabot doesn't see it.

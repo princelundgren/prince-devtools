@@ -101,7 +101,7 @@ No telemetry, analytics or crash reporting. These features use your accounts or 
 - **Cloud logins** runs the cloud CLIs you already use, such as `aws`, `gcloud`, `az` and
   `databricks`.
 - **Pull requests** asks GitHub through your `gh` sign-in.
-- **Updates** come from `updates.princelundgren.com`, with no system profile sent.
+- **Updates** come from `updates.princeworks.app`, with no system profile sent.
 
 ## Set up your logins
 

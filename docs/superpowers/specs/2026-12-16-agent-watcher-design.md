@@ -1,6 +1,6 @@
 ---
 status: building
-verified: 2026-12-16
+verified: 2027-01-01
 governs:
   - PrinceDevToolsCore/Sources/AgentWatcher/**
   - PrinceDevTools/PrinceDevTools/AgentWatcherMonitor.swift
@@ -119,10 +119,10 @@ into the Herdr session so it is listed once:
 
 ## Watching and efficiency
 
-- **Event-driven watching (filesystem + process exit):** `AgentWatcherMonitor` watches
-  `~/.local/state/herdr-core/default` and each existing Claude `sessions/` directory along with
-  discovered target files (`terminals.json` and active `<pid>.json` files) — or uses
-  `FSEventStreamCreate` (`kFSEventStreamCreateFlagFileEvents`) — so both atomic renames and
+- **Event-driven watching (filesystem + process exit):** `AgentWatcherMonitor` uses
+  `DispatchSource` file-system sources on `~/.local/state/herdr-core/default` and each Claude
+  `sessions/` directory (the nearest existing ancestor while one is missing) and on the discovered
+  target files (`terminals.json` and active `<pid>.json` files), so both atomic renames and
   in-place updates trigger a 250 ms debounced rescan, and re-attaches both directory and
   target-file watchers on `.rename`/`.delete` (or inode change). For every live PID discovered from
   `<configDir>/sessions/<pid>.json` (before deduplication), it also attaches
@@ -142,23 +142,26 @@ into the Herdr session so it is listed once:
   Executable resolution checks the optional Settings override, then `~/.local/bin`,
   `/opt/homebrew/bin`, `/usr/local/bin`, `/usr/bin`, and `PATH`.
 - **Standalone Claude Code sessions:** clicking a row copies `cwd` to `NSPasteboard` with brief
-  `"Copied"` feedback. Context menu actions offer **Copy Folder Path**, **Copy Session ID**, and
-  **Show in Finder** (`NSWorkspace.shared.activateFileViewerSelecting`).
+  `"Copied"` feedback.
+- **Context menu:** **Focus in Herdr** (Herdr rows), **Copy Folder Path** and **Show in Finder**
+  (`NSWorkspace.shared.activateFileViewerSelecting`) when the folder is known, and **Copy Session
+  ID** when the session ID is.
 
 ## UI
 
 - **First page (`MONITORS` column in `PanelView`, below `AI Usage`):** `ToolRowView` titled
-  **Agents** (`bubble.left.and.exclamationmark.bubble.right` or `cpu` / `sparkles` SF Symbol):
-  - When `waitingCount > 0`: `"N waiting"` with `.warning` tone (yellow), detail naming the first
-    waiting session (or `"N working"` alongside).
-  - Else when `errorCount > 0`: `"1 error"` / `"N errors"` with `.warning` tone.
+  **Agents** (`bubble.left.and.exclamationmark.bubble.right` SF Symbol):
+  - When `waitingCount > 0`: `"N waiting"` with `.yellow` tone, detail naming the first waiting
+    session (`"title: message"`, or the title).
+  - Else when `errorCount > 0`: `"1 error"` / `"N errors"` with `.yellow` tone, detail the first
+    title.
   - Else when `workingCount > 0`: `"N working"` with `.info` (calm) tone, detail showing total
     sessions when more than `workingCount` are running.
-  - Else when sessions exist (`done` / `idle`): `"N idle"` or `"N running"` with `.info` tone.
+  - Else when sessions exist (`done` / `idle`): `"N idle"` with `.info` tone.
   - Else: `"None running"` with `.info` tone.
   - Clicking the row opens `AgentsView`.
 - **Menu bar icon attention:** when `settings.showMenuBarAttention` is enabled (default `true`) and
-  `waitingCount > 0`, `AgentWatcherMonitor` emits one `.warning` `PanelMessage` (e.g., `"1 agent
+  `waitingCount > 0`, `AgentWatcherMonitor` emits one `.yellow` `PanelMessage` (e.g., `"1 agent
   waiting for input"` / `"N agents waiting for input"`), tinting the shared menu bar icon yellow.
 - **Second view (`AgentsView`):**
   - Header with Back, `"Agents"`, and a manual **Refresh** button.
@@ -171,17 +174,8 @@ into the Herdr session so it is listed once:
   - Empty state explains which sources are watched (`Herdr.app` and `Claude Code`).
 - **Settings (`Settings → Agents`):**
   - Toggle: **Highlight menu bar icon when an agent is waiting** (default `true`).
-  - Optional `herdr-app` executable path override (shared with or mirroring `SessionsSettingsPane`).
+  - Optional `herdr-app` executable path override (Agents' own setting).
   - Optional extra `CLAUDE_CONFIG_DIR` paths (updating the list re-attaches watchers and rescans).
-
-## Repo docs to update with implementation
-
-When implementing `AgentWatcher`, update in the same PR:
-
-- `AGENTS.md`: add `AgentWatcher` (focus action only) to the subprocess exception list.
-- `docs/superpowers/specs/2026-11-24-princedevtools-design.md`: add `AgentWatcher` to the
-  `PrinceDevToolsCore` targets list and `MONITORS` row list.
-- `README.md`: add **Agent watcher** to the tools list and **What it does** section.
 
 ## Testing
 

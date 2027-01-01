@@ -1,6 +1,6 @@
 ---
 status: building
-verified: 2026-12-18
+verified: 2027-01-01
 governs:
   - PrinceDevToolsCore/Sources/GitWork/**
   - PrinceDevTools/PrinceDevTools/GitWorkMonitor.swift
@@ -67,7 +67,8 @@ one-click Reveal in Finder, Copy Path, and confirmed removal of clean linked wor
   clamped to `1...5` on read, default `3`) with `FileManager`:
   - Checks depth 0 (the configured root folder itself) for `.git` first; if present, records that
     root as a repository without descending further.
-  - Skips symbolic links (`isSymbolicLinkKey == true`) to prevent cycles and out-of-root escapes.
+  - Skips symbolic links (`isSymbolicLinkKey == true`) to prevent cycles and out-of-root escapes,
+    and packages (`isPackageKey == true`).
   - Skips common non-repository build/dependency directories: `.git`, `node_modules`, `.build`,
     `DerivedData`, `target`, `.venv`, `venv`, `vendor`, `Pods`, `dist`, `build`, `.next`, `.cache`,
     `.Trash`.
@@ -216,7 +217,7 @@ other unpushed branches are hidden from the list and summarized in the footer co
   **Git Work** (`arrow.triangle.branch` SF Symbol), always `.info` (or `.notKnown` while the first
   scan is running):
   - No folders configured: value `"Not configured"`, detail `"Add folders in Settings"`.
-  - First scan in flight: value `"Scanning…"`.
+  - No completed scan yet: value `"Scanning…"` while one runs, else `"Not scanned"`.
   - Actionable items present: concise value (e.g., `"3 repos · 2 worktrees"`, `"2 worktrees"`,
     `"4 repos"`) and detail summarizing active counts (e.g., `"2 dirty · 1 unpushed · 1 stash · 1 error"`).
   - No repositories discovered under configured folders: value `"No repositories"`, detail
@@ -233,6 +234,7 @@ other unpushed branches are hidden from the list and summarized in the footer co
       **Settings → Git Work**.
     - First scan in flight (folders configured, no completed scan yet): progress indicator with
       `"Scanning repositories…"`.
+    - No completed scan and none running: `"Not scanned yet"`.
     - Folders configured, no repositories found: `"No Git repositories found under your configured
       folders."`
     - All repositories clean: `"All N repositories are clean."` (singular `"1 repository is clean."`).
@@ -244,19 +246,10 @@ other unpushed branches are hidden from the list and summarized in the footer co
     (e.g., `"12 clean repositories hidden"`, singular `"1 clean repository hidden"`).
   - Optional inline error banner when a worktree removal fails.
 - **Settings (`Settings → Git Work`):**
-  - Folder list with **Add Folder…** (`NSOpenPanel` choosing directories) and remove (`-`) buttons.
+  - Folder list with **Add Folder…** (`NSOpenPanel` choosing directories) and a **Remove** button
+    per folder.
   - Stepper for **Max scan depth** (`1`–`5`, default `3`).
   - Toggle: **Check other local branches** (default `true`).
-
-## Repo docs to update with implementation
-
-When implementing `GitWork`, update in the same PR:
-
-- `AGENTS.md`: add `GitWork` (`/usr/bin/git` only while the panel is open or on explicit
-  user-initiated worktree removal) to the subprocess exception list.
-- `docs/superpowers/specs/2026-11-24-princedevtools-design.md`: add `GitWork` to the
-  `PrinceDevToolsCore` targets list, `MONITORS` rows, and Efficiency section.
-- `README.md`: add **Git work** to the tools list and **What it does** section.
 
 ## Testing
 

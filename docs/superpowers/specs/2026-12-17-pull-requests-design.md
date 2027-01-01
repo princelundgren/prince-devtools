@@ -1,6 +1,6 @@
 ---
 status: building
-verified: 2026-12-17
+verified: 2027-01-01
 governs:
   - PrinceDevToolsCore/Sources/PullRequests/**
   - PrinceDevToolsCore/Tests/PullRequestsTests/**
@@ -153,11 +153,12 @@ Also requests `pageInfo { hasNextPage }` per alias to detect truncation accurate
 - **Panel open and Settings changes:** opening the popover triggers a refresh if at least 30 s have
   elapsed since the last poll attempt (preventing repeated `gh` spawns when offline, rate-limited,
   or unauthenticated); manual **Refresh** in `PullRequestsView` always runs immediately. Changing
-  category toggles or `ghPathOverride` resets backoff, cancels any pending wake task, re-arms the
-  timer if active, and triggers an immediate refresh (or disarms the timer, cancels any in-flight
-  poll and pending wake task, invalidates the active poll token, resets `isRefreshing = false`, and
-  clears `scan` and error state if all categories are disabled). Changing `pollIntervalMinutes`
-  resets backoff and re-arms the timer if active without forcing an immediate poll.
+  category toggles or `ghPathOverride` drops the disabled roles from the shown snapshot, resets
+  backoff, cancels any pending wake task, re-arms the timer if active, and triggers an immediate
+  refresh (or disarms the timer, cancels any in-flight poll and pending wake task, invalidates the
+  active poll token, resets `isRefreshing = false`, and clears `scan` and error state if all
+  categories are disabled). Changing `pollIntervalMinutes` resets backoff and re-arms the timer if
+  active without forcing an immediate poll.
 - **Transient error backoff:** on `.rateLimited` or `.failed`, keeps the last good `PullRequestsScan`
   visible with an inline stale/error banner and backs off the next background tick exponentially
   (`interval * 2`, capped at 30 min) until a poll succeeds.
@@ -257,17 +258,6 @@ PRs in `PullRequestsView` are sorted by urgency tier ascending, then `updatedAt`
     menu bar when review or changes are requested** (default `true`).
   - Stepper: **Refresh interval** (`2`–`30` min, default `5`).
   - Optional `gh` executable path override (`CommitField`, blank for auto-detection).
-
-## Repo docs to update with implementation
-
-When implementing `PullRequests`, update in the same PR:
-
-- `AGENTS.md`: add `PullRequests` (`gh api --hostname github.com graphql` directly by executable
-  and argument list, for periodic background polling while active and paused on sleep/inactive,
-  plus debounced panel-open and manual refreshes) to the subprocess exception list.
-- `docs/superpowers/specs/2026-11-24-princedevtools-design.md`: add `PullRequests` to the
-  `PrinceDevToolsCore` targets list, `MONITORS` rows, second-view tools, and Efficiency section.
-- `README.md`: add **Pull requests** to the tools list and **What it does** section.
 
 ## Testing
 

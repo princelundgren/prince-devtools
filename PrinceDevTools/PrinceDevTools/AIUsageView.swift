@@ -14,6 +14,7 @@ struct AIUsageView: View {
             $0.config.isEnabled
                 && ($0.lastSnapshot != nil || $0.state != .notConfigured || !$0.config.isAutoDiscovered)
         }
+        let claudeEnabled = aiUsage.statuses.contains { $0.config.provider == .claude && $0.config.isEnabled }
         VStack(alignment: .leading, spacing: 10) {
             header
 
@@ -25,8 +26,10 @@ struct AIUsageView: View {
             } else if visible.isEmpty {
                 emptyState(
                     title: "No signed-in AI accounts",
-                    detail: "Sign in to Claude Code, Kiro CLI, or Antigravity, or add an account in Settings.",
-                    buttonTitle: "Add Account…")
+                    detail: claudeEnabled
+                        ? "Sign in to Claude Code, Kiro CLI, or Antigravity, or add an account in Settings."
+                        : "Sign in to Kiro CLI or Antigravity, or turn on Claude in Settings.",
+                    buttonTitle: "Open Settings…")
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 8) {

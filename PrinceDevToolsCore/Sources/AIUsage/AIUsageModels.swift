@@ -32,6 +32,14 @@ public enum AIProvider: String, CaseIterable, Codable, Sendable, Identifiable {
         }
     }
 
+    /// Whether the auto-discovered default account is read before the user turns it on.
+    public var isEnabledByDefault: Bool {
+        switch self {
+        case .claude: false
+        case .kiro, .antigravity: true
+        }
+    }
+
     /// Hint shown in Settings when adding a custom account for this provider.
     public var sourcePathPlaceholder: String {
         switch self {
@@ -75,7 +83,7 @@ public struct AIAccountConfig: Codable, Equatable, Sendable, Identifiable {
                 id: Self.deterministicDefaultID(for: provider),
                 provider: provider,
                 label: "Default",
-                isEnabled: true,
+                isEnabled: provider.isEnabledByDefault,
                 isAutoDiscovered: true,
                 sourcePath: nil)
         }
@@ -272,15 +280,7 @@ public struct AIUsageSettingsStore: Sendable {
         var clamped = decoded.clamped
         // Ensure all built-in providers exist in the auto-discovered list.
         let existingProviders = Set(clamped.accounts.filter(\.isAutoDiscovered).map(\.provider))
-        for provider in AIProvider.allCases where !existingProviders.contains(provider) {
-            clamped.accounts.append(AIAccountConfig(
-                id: AIAccountConfig.deterministicDefaultID(for: provider),
-                provider: provider,
-                label: "Default",
-                isEnabled: true,
-                isAutoDiscovered: true,
-                sourcePath: nil))
-        }
+        clamped.accounts += AIAccountConfig.defaultAccounts().filter { !existingProviders.contains($0.provider) }
         return clamped
     }
 

@@ -1,6 +1,6 @@
 ---
 status: building
-verified: 2026-12-08
+verified: 2027-01-01
 governs:
   - PrinceDevToolsCore/Sources/AIUsage/**
   - PrinceDevTools/PrinceDevTools/AIUsageMonitor.swift
@@ -21,6 +21,11 @@ and **Gemini (Antigravity)** accounts, with panel and menu bar attention when a 
   user add extra accounts in Settings by pointing to custom config/data directories or OAuth
   credentials files (`CLAUDE_CONFIG_DIR`, `KIRO_DATA_DIR`, or an Antigravity OAuth credentials JSON
   file).
+- **Claude is opt-in** (Prince, 2027-01-01): its default account is off until the user turns it on,
+  with a warning in Settings, since Anthropic's terms say developers may not collect, store or
+  intermediate Claude.ai session tokens
+  (<https://code.claude.com/docs/en/legal-and-compliance>). An on/off choice already saved is
+  kept. Kiro and Gemini default on.
 - **Zero new runtime dependencies:** native `AIUsage` target in `PrinceDevToolsCore` using only
   Foundation, CryptoKit, Security, Darwin (`libproc`), and the existing `CCloudLoginsSQLite` SQLite
   bridge. Sparkle remains the app's only third-party runtime dependency.
@@ -139,8 +144,8 @@ and **Gemini (Antigravity)** accounts, with panel and menu bar attention when a 
   show a quiet note), showing provider, label, plan, each window's progress bar, percentage,
   optional credit detail, and reset countdown (plus a one-click "Allow Keychain Access" action when
   Claude's or Antigravity's Keychain entry needs approval).
-  When zero signed-in accounts are present, shows setup instructions and an **Add Account…** button
-  that opens Settings → AI Usage.
+  When zero signed-in accounts are present, shows setup instructions and an **Open Settings…**
+  button that opens Settings → AI Usage.
 - **Settings (`AIUsageSettingsPane`):** refresh interval (5–60 min, default 10), warning threshold
   (50–95 %, default 80), critical threshold (60–100 %, default 95), and an account list supporting
   enable/disable toggles, renaming, adding custom accounts (provider + label + path), and removing

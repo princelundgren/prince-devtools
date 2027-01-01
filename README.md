@@ -6,7 +6,7 @@
 A macOS menu bar app that gathers a developer's everyday status and one-click actions in one
 panel, in place of a menu bar app for each job.
 
-**Status:** active development; pre-1.0 releases are on the
+**Status:** active development; releases are on the
 [Releases](https://github.com/princelundgren/prince-devtools/releases) page. Its tools are system
 health, localhost servers, containers, cloud logins, keep awake, AI usage, session restore, agent
 watcher, git work, build folders and pull requests.
@@ -43,7 +43,8 @@ watcher, git work, build folders and pull requests.
   timers, weekday schedule, battery floor, Low Power Mode auto-off, and optional restart recovery.
 - **AI usage**: tracks quota and credit usage across Claude, Kiro and Gemini (Antigravity) accounts
   with configurable yellow/red attention thresholds, auto-discovered local profiles and optional
-  extra accounts in Settings.
+  extra accounts in Settings. Claude is off until you turn it on; see
+  [What it reads and where it connects](#what-it-reads-and-where-it-connects).
 - **Session restore**: snapshots running Claude Code, Kiro CLI and Antigravity (`agy`) sessions
   across Orca and Herdr.app without background subprocesses, preserves the last non-empty snapshot
   across restarts, and restores non-running sessions into their own tabs with one click.
@@ -67,6 +68,40 @@ watcher, git work, build folders and pull requests.
 - **Private**: no telemetry, analytics or crash reporting.
 
 Later tools join the same panel, one at a time, each one you glance at or act on with one click.
+
+## Install
+
+Needs macOS 26 or later.
+
+1. Download the `.dmg` from the
+   [latest release](https://github.com/princelundgren/prince-devtools/releases/latest). It is signed
+   and notarized.
+2. Open it and drag PrinceDevTools to Applications.
+
+It checks for updates once a day and shows one it finds in the panel. **Check for Updates…** is in
+Settings → About.
+
+## Uninstall
+
+1. Turn off Keep Awake, and **Launch at login** in Settings → General.
+2. In System Settings → General → Login Items & Extensions, turn off anything left from
+   PrinceDevTools, such as the Keep Awake helper.
+3. Quit PrinceDevTools and move it from Applications to the Trash.
+
+## What it reads and where it connects
+
+No telemetry, analytics or crash reporting. These features use your accounts or the network:
+
+- **AI usage** reads the sign-ins Kiro CLI and Antigravity already store on your Mac and asks AWS
+  and Google for your quota. Turning an account off in Settings → AI Usage stops this for that account.
+- **Claude usage** is off until you turn it on. It then reads Claude Code's sign-in token and asks
+  Anthropic for your usage, identifying itself as Claude Code.
+  [Anthropic's terms](https://code.claude.com/docs/en/legal-and-compliance) restrict other apps from
+  using that sign-in, so turning it on is at your own risk.
+- **Cloud logins** runs the cloud CLIs you already use, such as `aws`, `gcloud`, `az` and
+  `databricks`.
+- **Pull requests** asks GitHub through your `gh` sign-in.
+- **Updates** come from `updates.princelundgren.com`, with no system profile sent.
 
 ## Set up your logins
 
@@ -92,10 +127,6 @@ countdown and the notification are based on it. None of these CLIs reports it, s
 whoever runs the sign-in: IAM Identity Center's session duration, the Databricks account's OAuth
 token policy, Google Cloud session control or Entra Conditional Access's sign-in frequency. Ask
 your administrator if you don't know yours.
-
-## Requirements
-
-macOS 26 or later.
 
 ## Design
 

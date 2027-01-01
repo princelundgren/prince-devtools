@@ -35,7 +35,7 @@ struct PanelView: View {
     let updater: Updater
     /// Add Logins…: opens Settings → Cloud Logins (Logins tab) with its `+` menu popped open.
     let addLogins: () -> Void
-    /// Add Account…: opens Settings → AI Usage directly.
+    /// Open Settings…: opens Settings → AI Usage directly.
     let openAIUsageSettings: () -> Void
     /// Add Folders…: opens Settings → Git Work directly.
     let openGitWorkSettings: () -> Void

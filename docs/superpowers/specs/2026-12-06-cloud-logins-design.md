@@ -257,7 +257,9 @@ Session lengths use one list everywhere: 8 hours, 12 hours, 1 day, 3 days, 7 day
   the batch, and waits up to 3 seconds in `applicationShouldTerminate`; `applicationWillTerminate`
   calls `runner.killAll()` to clean up any surviving process groups. Sparkle postpones relaunch for
   an update while a batch runs (`shouldPostponeRelaunchForUpdate`), and the panel's update banner
-  shows `"Version <x> installs after the logins finish"` without `View…`.
+  shows `"Version <x> installs after the logins finish"` without `View…`. Keep Awake postpones the
+  relaunch too, and the banner then reads `"Version <x> installs after Keep Awake is turned off"`,
+  also while a batch runs, since Keep Awake ends only when turned off.
 - **Failure output:** kept in memory only, capped to a 64 KiB tail buffer, and expandable inline
   via **Show Output…**.
 
@@ -417,8 +419,8 @@ segmented tab bar switching between three sub-panes (preserving `PrinceClockIn`'
 - `PrinceDevToolsCore/Package.swift`: add `CloudLogins` library target and `CloudLoginsTests`.
 - `PanelKit/Colors.xcassets`: add `Running` (purple), `Accent` and `Link` colour tokens with
   light, dark and Increase Contrast variants (≥4.5:1).
-- `PanelKit/PanelFooter.swift`: `panelFooterUpdateText` words a postponed relaunch (`"Version <x>
-  installs after the logins finish"`).
+- `PanelKit/PanelFooter.swift`: `panelFooterUpdateText` words a postponed relaunch by its `RelaunchHold`
+  (a login batch or Keep Awake).
 - `PrinceDevTools/PrinceDevTools/PanelView.swift`: add the Logins card to the CONTROLS column, add
   `LoginsView` to the second-view router with `panelListHeights`, and support opening directly on
   `LoginsView` from a notification click.

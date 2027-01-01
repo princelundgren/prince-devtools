@@ -1,19 +1,22 @@
 import CloudLogins
 import Foundation
 import Observation
+import PanelKit
 import Sparkle
 
 /// Sparkle's updater, with a scheduled check's update shown as a row in the panel instead of a
 /// window that would appear unasked behind other apps. "Check for Updates…" shows Sparkle's window.
-/// An installed update's relaunch waits while a Cloud Logins batch runs.
+/// An installed update's relaunch waits while a Cloud Logins batch runs or Keep Awake is on.
 @MainActor
 @Observable
 final class Updater: NSObject {
     /// The version of the waiting update (found by a scheduled check, or installed with its
     /// relaunch postponed), until Sparkle's update session for it ends.
     private(set) var updateVersion: String?
-    /// Whether an installed update's relaunch is postponed until the running login batch ends.
-    private(set) var isRelaunchPostponed = false
+    /// What an installed update's postponed relaunch waits for, or `nil` when none is postponed.
+    private(set) var relaunchHold: RelaunchHold?
+    /// Whether an installed update's relaunch is postponed.
+    var isRelaunchPostponed: Bool { relaunchHold != nil }
     /// Whether Sparkle can start an update check or bring a waiting update into focus right now.
     private(set) var canCheckForUpdates = false
 
@@ -49,11 +52,10 @@ final class Updater: NSObject {
         controller?.checkForUpdates(nil)
     }
 
-    /// The app is quitting: a relaunch postponed for the batch doesn't go ahead, so the app stays quit.
+    /// The app is quitting: a postponed relaunch doesn't go ahead, so the app stays quit.
     func dropPostponedRelaunch() {
         let wasPostponed = isRelaunchPostponed
         endPostponement()
-        isRelaunchPostponed = false
         if wasPostponed { updateVersion = nil }
     }
 
@@ -61,26 +63,32 @@ final class Updater: NSObject {
     private func relaunchWhenIdle() {
         busyWait?.cancel()
         busyWait = Task { [weak self, coordinator, keepAwake] in
-            let isBusy = Observations { coordinator.isBatchRunning || keepAwake.isOn }
-            for await busy in isBusy where !busy {
-                guard !Task.isCancelled, let self else { return }
-                let relaunch = postponedRelaunch
-                let wasPostponed = isRelaunchPostponed
-                endPostponement()
-                isRelaunchPostponed = false
-                if wasPostponed {
+            let holds = Observations { Self.hold(coordinator: coordinator, keepAwake: keepAwake) }
+            for await hold in holds {
+                guard !Task.isCancelled, let self, isRelaunchPostponed else { return }
+                if let hold {
+                    relaunchHold = hold
+                } else {
+                    let relaunch = postponedRelaunch
+                    endPostponement()
                     updateVersion = nil
                     relaunch?()
+                    return
                 }
-                return
             }
         }
+    }
+
+    /// Keep Awake comes first: it ends only when turned off.
+    private static func hold(coordinator: Coordinator, keepAwake: KeepAwakeMonitor) -> RelaunchHold? {
+        if keepAwake.isOn { .keepAwake } else if coordinator.isBatchRunning { .loginBatch } else { nil }
     }
 
     private func endPostponement() {
         busyWait?.cancel()
         busyWait = nil
         postponedRelaunch = nil
+        relaunchHold = nil
     }
 }
 
@@ -90,19 +98,16 @@ extension Updater: SPUUpdaterDelegate {
         shouldPostponeRelaunchForUpdate item: SUAppcastItem,
         untilInvokingBlock installHandler: @escaping () -> Void
     ) -> Bool {
-        guard coordinator.isBatchRunning || keepAwake.isOn else { return false }
+        guard let hold = Self.hold(coordinator: coordinator, keepAwake: keepAwake) else { return false }
         updateVersion = item.displayVersionString
-        isRelaunchPostponed = true
+        relaunchHold = hold
         postponedRelaunch = installHandler
         relaunchWhenIdle()
         return true
     }
 
     func updater(_ updater: SPUUpdater, didFinishUpdateCycleFor updateCheck: SPUUpdateCheck, error: (any Error)?) {
-        if isRelaunchPostponed {
-            isRelaunchPostponed = false
-            updateVersion = nil
-        }
+        if isRelaunchPostponed { updateVersion = nil }
         endPostponement()
     }
 }

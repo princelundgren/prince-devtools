@@ -337,10 +337,8 @@ private struct LoginsControlCard: View {
             .buttonStyle(.plain)
             .pointerStyle(.link)
             .onHover { isHovered = $0 }
-            .accessibilityElement(children: .ignore)
             .accessibilityLabel(accessibilityLabel)
             .accessibilityHint("Opens cloud logins")
-            .accessibilityAddTraits(.isButton)
 
             if let dueMessage, let actionTitle = dueMessage.actionTitle {
                 let ids = dueMessage.actionLoginIDs
@@ -431,10 +429,8 @@ private struct SessionsControlCard: View {
             .buttonStyle(.plain)
             .pointerStyle(.link)
             .onHover { isHovered = $0 }
-            .accessibilityElement(children: .ignore)
             .accessibilityLabel(card.accessibilityLabel)
             .accessibilityHint("Opens saved agent sessions")
-            .accessibilityAddTraits(.isButton)
 
             if card.restorableCount > 0 && !sessions.isRestoring {
                 Button(SessionRestoreText.restoreButtonTitle(restorableCount: card.restorableCount)) {

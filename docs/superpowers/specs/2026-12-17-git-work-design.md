@@ -1,6 +1,6 @@
 ---
 status: building
-verified: 2027-01-01
+verified: 2027-01-02
 governs:
   - PrinceDevToolsCore/Sources/GitWork/**
   - PrinceDevTools/PrinceDevTools/GitWorkMonitor.swift
@@ -138,7 +138,7 @@ Every read command passes `--no-optional-locks` and `-c core.fsmonitor=false`:
 
 - **When it scans:** once each time the popover opens, when the user clicks **Refresh** in
   `GitWorkView`, when `GitWork` settings change while the panel is open, and immediately after a
-  worktree is removed while the panel is open. No 2 s polling timer while open and no background
+  worktree removal ends while the panel is open. No 2 s polling timer while open and no background
   timer while closed.
 - **Concurrency, pipe draining, and timeout:** scans run in a `.background` priority task with a
   concurrency limit of 4 repositories at a time and a 5 s timeout per `git` invocation. Every
@@ -209,7 +209,8 @@ other unpushed branches are hidden from the list and summarized in the footer co
     ```
   - On failure (for example, initialized submodules, a file dirtied after the scan, or a newly
     locked worktree), displays Git's error message inline in `GitWorkView`.
-  - On success, immediately triggers a fresh scan if the popover is still open.
+  - However the removal ends (success, failure or timeout), triggers a fresh scan if the popover is
+    still open, since a cut-off removal can have deleted files; if it is closed, drops the old scan.
 
 ## UI
 
@@ -271,6 +272,8 @@ Unit tests in `GitWorkTests`:
 - `WorktreeRemovalPlanner`: eligibility checks (rejects main tree, errored/timed-out worktrees,
   dirty, bare, locked, prunable) and exact `/usr/bin/git` argument list construction (with
   `-c core.fsmonitor=false`, `--`, and without `--force`).
+- `WorktreeRemover`: success, Git failure, timeout and a thrown error each rescan once, and every
+  one but success reports a failure.
 - `GitWorkText`: card summary/detail wording for unconfigured, scanning, clean, empty, and mixed
   actionable states.
 - Live integration test against a temporary `git init` repository + linked worktree verifying real

@@ -144,10 +144,8 @@ public struct ToolRowView: View {
         .buttonStyle(.plain)
         .pointerStyle(.link)
         .onHover { isHovered = $0 }
-        .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityLabel)
         .accessibilityHint(action.accessibilityHint)
-        .accessibilityAddTraits(.isButton)
     }
 
     var isAttention: Bool {

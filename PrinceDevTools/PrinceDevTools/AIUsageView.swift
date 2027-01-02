@@ -76,6 +76,7 @@ struct AIUsageView: View {
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .frame(width: 16)
+                    .accessibilityHidden(true)
                 Text(AIUsageText.displayTitle(for: status.config))
                     .font(.subheadline.weight(.semibold))
                     .lineLimit(1)

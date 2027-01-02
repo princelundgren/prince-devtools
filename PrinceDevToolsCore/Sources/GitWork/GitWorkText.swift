@@ -28,7 +28,7 @@ public enum GitWorkText {
         if settings.rootFolders.isEmpty {
             return GitWorkCard(
                 value: "Not configured",
-                detail: "Add folders in Settings",
+                detail: "Add folders",
                 accessibilityLabel: "\(GitWorkCard.title): Not configured, add folders in Settings")
         }
 

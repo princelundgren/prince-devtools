@@ -217,7 +217,7 @@ other unpushed branches are hidden from the list and summarized in the footer co
 - **First page (`MONITORS` column in `PanelView`, below `Agents`):** `ToolRowView` titled
   **Git Work** (`arrow.triangle.branch` SF Symbol), always `.info` (or `.notKnown` while the first
   scan is running):
-  - No folders configured: value `"Not configured"`, detail `"Add folders in Settings"`.
+  - No folders configured: value `"Not configured"`, detail `"Add folders"`.
   - No completed scan yet: value `"Scanning…"` while one runs, else `"Not scanned"`.
   - Actionable items present: concise value (e.g., `"3 repos · 2 worktrees"`, `"2 worktrees"`,
     `"4 repos"`) and detail summarizing active counts (e.g., `"2 dirty · 1 unpushed · 1 stash · 1 error"`).

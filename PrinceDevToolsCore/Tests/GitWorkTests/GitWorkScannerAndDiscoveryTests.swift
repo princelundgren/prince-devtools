@@ -255,7 +255,7 @@ struct GitWorkScannerAndDiscoveryTests {
     func textFormatting() {
         let unconfigured = GitWorkText.card(settings: GitWorkSettings(), scan: nil, isScanning: false)
         #expect(unconfigured.value == "Not configured")
-        #expect(unconfigured.detail == "Add folders in Settings")
+        #expect(unconfigured.detail == "Add folders")
 
         let configured = GitWorkSettings(rootFolders: ["/repos"])
         let scanning = GitWorkText.card(settings: configured, scan: nil, isScanning: true)

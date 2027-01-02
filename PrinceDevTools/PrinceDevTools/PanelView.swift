@@ -94,7 +94,7 @@ struct PanelView: View {
         VStack(alignment: .leading, spacing: 10) {
             Divider()
             HStack {
-                Text(panelFooterUpdateText(version: version, isRelaunchPostponed: updater.isRelaunchPostponed))
+                Text(panelFooterUpdateText(version: version, relaunchHold: updater.relaunchHold))
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer()
                 if !updater.isRelaunchPostponed {

@@ -1,32 +1,38 @@
 import SwiftUI
 
-/// The update row's label for `version`, depending on whether its relaunch waits for a login batch.
-public func panelFooterUpdateText(version: String, isRelaunchPostponed: Bool) -> String {
-    if isRelaunchPostponed {
-        "Version \(version) installs after the logins finish"
-    } else {
-        "Version \(version) is ready"
+/// What an installed update's relaunch is waiting for.
+public enum RelaunchHold: Sendable {
+    case loginBatch
+    case keepAwake
+}
+
+/// The update row's label for `version`, naming what holds its relaunch, if anything does.
+public func panelFooterUpdateText(version: String, relaunchHold: RelaunchHold?) -> String {
+    switch relaunchHold {
+    case .loginBatch: "Version \(version) installs after the logins finish"
+    case .keepAwake: "Version \(version) installs after Keep Awake is turned off"
+    case nil: "Version \(version) is ready"
     }
 }
 
-/// The panel's foot: the update row while an update is ready (or waiting to relaunch after a login
-/// batch), then Settings on the left and Quit on the right.
+/// The panel's foot: the update row while an update is ready (or its relaunch is held back), then
+/// Settings on the left and Quit on the right.
 public struct PanelFooter: View {
     private let updateVersion: String?
-    private let isRelaunchPostponed: Bool
+    private let relaunchHold: RelaunchHold?
     private let viewUpdate: () -> Void
     private let openSettings: () -> Void
     private let quit: () -> Void
 
     public init(
         updateVersion: String?,
-        isRelaunchPostponed: Bool = false,
+        relaunchHold: RelaunchHold? = nil,
         viewUpdate: @escaping () -> Void,
         openSettings: @escaping () -> Void,
         quit: @escaping () -> Void
     ) {
         self.updateVersion = updateVersion
-        self.isRelaunchPostponed = isRelaunchPostponed
+        self.relaunchHold = relaunchHold
         self.viewUpdate = viewUpdate
         self.openSettings = openSettings
         self.quit = quit
@@ -37,10 +43,10 @@ public struct PanelFooter: View {
             if let updateVersion {
                 Divider()
                 HStack {
-                    Text(panelFooterUpdateText(version: updateVersion, isRelaunchPostponed: isRelaunchPostponed))
+                    Text(panelFooterUpdateText(version: updateVersion, relaunchHold: relaunchHold))
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer()
-                    if !isRelaunchPostponed {
+                    if relaunchHold == nil {
                         Button("View…", action: viewUpdate)
                     }
                 }

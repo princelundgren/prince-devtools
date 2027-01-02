@@ -36,13 +36,16 @@ final class MessageAreaAndFooterTests: XCTestCase {
         return pixels
     }
 
-    func testPanelFooterUpdateText() {
+    func testPanelFooterUpdateTextNamesWhatHoldsTheRelaunch() {
         XCTAssertEqual(
-            panelFooterUpdateText(version: "1.2.3", isRelaunchPostponed: false),
+            panelFooterUpdateText(version: "1.2.3", relaunchHold: nil),
             "Version 1.2.3 is ready")
         XCTAssertEqual(
-            panelFooterUpdateText(version: "1.2.3", isRelaunchPostponed: true),
+            panelFooterUpdateText(version: "1.2.3", relaunchHold: .loginBatch),
             "Version 1.2.3 installs after the logins finish")
+        XCTAssertEqual(
+            panelFooterUpdateText(version: "1.2.3", relaunchHold: .keepAwake),
+            "Version 1.2.3 installs after Keep Awake is turned off")
     }
 
     @MainActor
@@ -134,28 +137,32 @@ final class MessageAreaAndFooterTests: XCTestCase {
 
     @MainActor
     func testPanelFooterRendersPostponedRelaunchState() throws {
-        func footer(version: String?, postponed: Bool) -> PanelFooter {
+        func footer(version: String?, relaunchHold: RelaunchHold? = nil) -> PanelFooter {
             PanelFooter(
                 updateVersion: version,
-                isRelaunchPostponed: postponed,
+                relaunchHold: relaunchHold,
                 viewUpdate: {},
                 openSettings: {},
                 quit: {}
             )
         }
 
-        let noUpdateWide = try renderedSize(footer(version: nil, postponed: false), width: 488)
-        let readyWide = try renderedSize(footer(version: "1.2.3", postponed: false), width: 488)
-        let postponedWide = try renderedSize(footer(version: "1.2.3", postponed: true), width: 488)
-        let postponedNarrow = try renderedSize(footer(version: "1.2.3", postponed: true), width: 220)
-        let readyIdeal = try renderedSize(footer(version: "1.2.3", postponed: false))
-        let postponedIdeal = try renderedSize(footer(version: "1.2.3", postponed: true))
+        let noUpdateWide = try renderedSize(footer(version: nil), width: 488)
+        let readyWide = try renderedSize(footer(version: "1.2.3"), width: 488)
+        let readyIdeal = try renderedSize(footer(version: "1.2.3"))
 
         XCTAssertGreaterThan(noUpdateWide.height, 0)
-        XCTAssertGreaterThan(postponedWide.height, noUpdateWide.height)
-        XCTAssertGreaterThan(readyWide.height, postponedWide.height)
-        XCTAssertGreaterThan(postponedNarrow.height, postponedWide.height)
         XCTAssertGreaterThan(readyIdeal.width, 0)
-        XCTAssertGreaterThan(postponedIdeal.width, readyIdeal.width)
+
+        for hold in [RelaunchHold.loginBatch, .keepAwake] {
+            let postponedWide = try renderedSize(footer(version: "1.2.3", relaunchHold: hold), width: 488)
+            let postponedNarrow = try renderedSize(footer(version: "1.2.3", relaunchHold: hold), width: 220)
+            let postponedIdeal = try renderedSize(footer(version: "1.2.3", relaunchHold: hold))
+
+            XCTAssertGreaterThan(postponedWide.height, noUpdateWide.height)
+            XCTAssertGreaterThan(readyWide.height, postponedWide.height)
+            XCTAssertGreaterThan(postponedNarrow.height, postponedWide.height)
+            XCTAssertGreaterThan(postponedIdeal.width, readyIdeal.width)
+        }
     }
 }

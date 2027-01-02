@@ -98,3 +98,33 @@ public enum WorktreeRemovalPlanner {
         return lines.joined(separator: "\n")
     }
 }
+
+/// Runs a validated removal plan.
+public enum WorktreeRemover {
+    /// Removes the worktree, then calls `rescan` however it ended, since even a failed or cut-off
+    /// removal can have deleted files. Returns the failure to show, or `nil` on success.
+    @MainActor
+    public static func remove(
+        _ plan: WorktreeRemovalPlan,
+        using runner: any GitCommandExecuting,
+        rescan: () -> Void
+    ) async -> String? {
+        let failure = await failure(of: plan, using: runner)
+        rescan()
+        return failure
+    }
+
+    private static func failure(of plan: WorktreeRemovalPlan, using runner: any GitCommandExecuting) async -> String? {
+        do {
+            let result = try await Task.detached(priority: .userInitiated) {
+                try await runner.run(arguments: plan.arguments, timeout: WorktreeRemovalPlan.timeout)
+            }.value
+            if result.succeeded { return nil }
+            if result.timedOut { return "Removing worktree timed out after 60 seconds." }
+            let stderr = result.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
+            return stderr.isEmpty ? "git worktree remove failed (exit \(result.exitCode))." : stderr
+        } catch {
+            return error.localizedDescription
+        }
+    }
+}

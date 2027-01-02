@@ -13,12 +13,17 @@ enum KeepAwakeHelperCall: Sendable {
 }
 
 /// Calls run one at a time, in the order sent, each on a connection whose helper reported this
-/// build's protocol version. Every call ends in exactly one `onReply`.
+/// build's protocol version. Every call ends in exactly one `onReply`, failed when the helper
+/// hasn't answered within `replyDeadline`.
 @MainActor
 final class KeepAwakeHelperClient {
     private typealias Ticket = SerialCallQueue<KeepAwakeHelperCall>.Ticket
     /// Backoff delays when `register()` transiently throws EPERM right after `unregister` completes.
     private static let reregisterBackoff: [Duration] = [.milliseconds(250), .milliseconds(500), .seconds(1)]
+
+    /// Above the helper's 10 s limit on `pmset`. XPC reports no error while launchd fails to
+    /// start the helper, so nothing else ends such a call.
+    private static let replyDeadline: Duration = .seconds(20)
 
     var onReply: @MainActor (KeepAwakeHelperCall, _ ok: Bool) -> Void = { _, _ in }
     /// The helper process exited, or its connection was invalidated; the next call relaunches
@@ -36,6 +41,7 @@ final class KeepAwakeHelperClient {
     private var connectionNumber = 0
     private var versionConfirmed = false
     private var retriedTicketNumber: Int?
+    private var deadlineTask: Task<Void, Never>?
     private var isReregistering = false
     private var reregisterTask: Task<Void, Never>?
 
@@ -122,6 +128,12 @@ final class KeepAwakeHelperClient {
     }
 
     private func start(_ ticket: Ticket) {
+        deadlineTask = Task { [weak self] in
+            // The suspending clock, so that a sleeping Mac doesn't use up the helper's time.
+            try? await Task.sleep(for: Self.replyDeadline, clock: .suspending)
+            guard !Task.isCancelled else { return }
+            self?.gaveUp(on: ticket)
+        }
         let connection = connection ?? makeConnection()
         if versionConfirmed {
             perform(ticket, on: connection)
@@ -213,10 +225,21 @@ final class KeepAwakeHelperClient {
         finish(ticket, ok: false)
     }
 
-    /// Ends `ticket` once, whichever of its reply and its error handler comes first, then starts
-    /// the next call.
+    /// Drops the connection too, so the unanswered message can't reach a helper that starts later.
+    private func gaveUp(on ticket: Ticket) {
+        keepAwakeLog.error("The Keep Awake helper didn't answer in time")
+        connection?.invalidate()
+        connection = nil
+        versionConfirmed = false
+        finish(ticket, ok: false)
+    }
+
+    /// Ends `ticket` once, whichever of its reply, error handler and deadline comes first, then
+    /// starts the next call.
     private func finish(_ ticket: Ticket, ok: Bool) {
         guard calls.complete(ticket) else { return }
+        deadlineTask?.cancel()
+        deadlineTask = nil
         if retriedTicketNumber == ticket.number {
             retriedTicketNumber = nil
         }

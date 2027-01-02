@@ -1,6 +1,6 @@
 ---
 status: building
-verified: 2027-01-01
+verified: 2027-01-02
 governs:
   - PrinceDevToolsCore/Sources/KeepAwake/**
   - PrinceDevToolsCore/Sources/print-keepawake-requirement/**
@@ -137,10 +137,11 @@ they already run, without maintaining a separate app, sudoers drop-in, or pollin
 - **Helper client (`KeepAwakeHelperClient`):** serializes XPC calls (`SerialCallQueue`), confirms
   `protocolVersion` on each connection, uses `@Sendable` closures on
   `remoteObjectProxyWithErrorHandler` and all XPC handlers (preventing Swift 6 main-actor traps on
-  XPC failure/revocation), and re-registers after an app build change while off: calls
-  `SMAppService.unregister(completionHandler:)` then `register()`, retrying with bounded backoff
-  (250 ms, 500 ms, 1 s) if `register()` transiently throws `SMAppServiceErrorDomain Code=1` while
-  status is `.notRegistered`.
+  XPC failure/revocation), fails a call the helper hasn't answered in 20 s and drops its
+  connection (XPC reports no error while launchd fails to start the helper), and re-registers after
+  an app build change while off: calls `SMAppService.unregister(completionHandler:)` then
+  `register()`, retrying with bounded backoff (250 ms, 500 ms, 1 s) if `register()` transiently
+  throws `SMAppServiceErrorDomain Code=1` while status is `.notRegistered`.
 - **External flag observation:** observes Darwin notification
   `com.apple.system.powermanagement.prefschange` always (zero idle cost) and reads `SleepDisabled`
   from IORegistry on each notification, plus at launch, panel open, wake, and timer/schedule ticks.

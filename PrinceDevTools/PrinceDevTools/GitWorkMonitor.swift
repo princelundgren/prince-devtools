@@ -147,40 +147,19 @@ final class GitWorkMonitor {
         // user-initiated `git worktree remove`.
         let runner = self.runner
         Task { [weak self] in
-            let outcome: Result<GitCommandResult, any Error>
-            do {
-                let res = try await Task.detached(priority: .userInitiated) {
-                    try await runner.run(arguments: plan.arguments, timeout: WorktreeRemovalPlan.timeout)
-                }.value
-                outcome = .success(res)
-            } catch {
-                outcome = .failure(error)
-            }
-
-            guard let self else { return }
-            self.removingWorktreePaths.remove(plan.worktreePath)
-
-            switch outcome {
-            case .success(let result) where result.succeeded:
+            let failure = await WorktreeRemover.remove(plan, using: runner) {
+                guard let self else { return }
                 if self.isPanelOpen {
                     self.startScan()
                 } else {
                     self.scan = nil
                 }
-            case .success(let result):
-                if result.timedOut {
-                    self.removalError = "Removing worktree timed out after 60 seconds."
-                } else {
-                    let stderr = result.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
-                    self.removalError = stderr.isEmpty ? "git worktree remove failed (exit \(result.exitCode))." : stderr
-                    if self.isPanelOpen {
-                        self.startScan()
-                    } else {
-                        self.scan = nil
-                    }
-                }
-            case .failure(let error):
-                self.removalError = error.localizedDescription
+            }
+
+            guard let self else { return }
+            self.removingWorktreePaths.remove(plan.worktreePath)
+            if let failure {
+                self.removalError = failure
             }
         }
     }
